@@ -1,0 +1,166 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FilterPanel } from "@/components/FilterPanel";
+import { NoticeList } from "@/components/NoticeList";
+import { defaultFilters, loadFilters, loadSeen, saveFilters, saveSeen } from "@/lib/filters";
+import { formatStamp, rangeDays, toInputValue } from "@/lib/format";
+import type { Filters, NoticesResponse } from "@/lib/types";
+
+export function HomeClient() {
+  const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const [hydrated, setHydrated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<NoticesResponse | null>(null);
+  const [error, setError] = useState("");
+  const [newKeys, setNewKeys] = useState<Set<string>>(new Set());
+  const [newCount, setNewCount] = useState(0);
+  const primed = useRef(false);
+  const seen = useRef<Set<string>>(new Set());
+  const filtersRef = useRef(filters);
+
+  useEffect(() => {
+    const loaded = loadFilters();
+    setFilters(loaded);
+    filtersRef.current = loaded;
+    seen.current = loadSeen();
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveFilters(filters);
+    filtersRef.current = filters;
+  }, [filters, hydrated]);
+
+  const runFetch = useCallback(async (next: Filters, bumpEnd: boolean) => {
+    const used = bumpEnd ? { ...next, end: toInputValue(new Date()) } : next;
+    if (bumpEnd) setFilters(used);
+    const days = rangeDays(used.bgn, used.end);
+    if (days == null) {
+      setError("조회 기간을 확인하세요.");
+      return;
+    }
+    if (days > 7) {
+      setError("조회 기간은 최대 7일입니다.");
+      return;
+    }
+    if (!used.bsnsDivs.length) {
+      setError("업무구분을 하나 이상 고르세요.");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.set("bsnsDivs", used.bsnsDivs.join(","));
+    params.set("inqryDiv", used.inqryDiv);
+    params.set("bgn", used.bgn);
+    params.set("end", used.end);
+    if (used.bidNtceNm) params.set("bidNtceNm", used.bidNtceNm);
+    if (used.ntceInsttNm) params.set("ntceInsttNm", used.ntceInsttNm);
+    if (used.dminsttNm) params.set("dminsttNm", used.dminsttNm);
+    if (used.presmptPrceBgn) params.set("presmptPrceBgn", used.presmptPrceBgn);
+    if (used.presmptPrceEnd) params.set("presmptPrceEnd", used.presmptPrceEnd);
+    if (used.indstrytyCd) params.set("indstrytyCd", used.indstrytyCd);
+    if (used.indstrytyNm) params.set("indstrytyNm", used.indstrytyNm);
+    if (used.prtcptLmtRgnCd) params.set("prtcptLmtRgnCd", used.prtcptLmtRgnCd);
+    params.set("bidClseExcpYn", used.bidClseExcpYn ? "Y" : "N");
+    params.set("excludeCancel", used.excludeCancel ? "Y" : "N");
+    if (used.bidMethdNm) params.set("bidMethdNm", used.bidMethdNm);
+    if (used.cntrctCnclsMthdNm) params.set("cntrctCnclsMthdNm", used.cntrctCnclsMthdNm);
+
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/notices?${params.toString()}`, { cache: "no-store" });
+      const json = (await res.json()) as NoticesResponse & { error?: string };
+      if (!res.ok) {
+        setError(json.error || "조회에 실패했습니다.");
+        return;
+      }
+      const incoming = new Set<string>();
+      if (primed.current) {
+        for (const item of json.items) {
+          if (!seen.current.has(item.key)) incoming.add(item.key);
+        }
+        setNewCount(incoming.size);
+        setNewKeys(incoming);
+      } else {
+        primed.current = true;
+        setNewCount(0);
+        setNewKeys(new Set());
+      }
+      for (const item of json.items) seen.current.add(item.key);
+      saveSeen(seen.current);
+      setData(json);
+    } catch {
+      setError("서버에 연결하지 못했습니다.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void runFetch(filtersRef.current, false);
+  }, [hydrated, runFetch]);
+
+  useEffect(() => {
+    if (!hydrated || !filters.autoPoll) return;
+    const ms = Math.max(1, filters.pollMinutes) * 60_000;
+    const id = window.setInterval(() => {
+      void runFetch(filtersRef.current, true);
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [hydrated, filters.autoPoll, filters.pollMinutes, runFetch]);
+
+  return (
+    <main className="page">
+      <header className="top">
+        <div>
+          <p className="kicker">조달청 나라장터</p>
+          <h1>입찰공고 조회</h1>
+          <p className="lede">저장한 조건으로 공고를 주기적으로 불러옵니다. 인증키는 서버에만 둡니다.</p>
+        </div>
+        <p className="status">
+          {loading ? (
+            <strong>조회 중</strong>
+          ) : data ? (
+            <>
+              마지막 조회 <strong>{formatStamp(data.fetchedAt)}</strong>
+              {filters.autoPoll ? ` · ${filters.pollMinutes}분마다` : " · 자동 조회 끔"}
+            </>
+          ) : (
+            "아직 조회 전"
+          )}
+        </p>
+      </header>
+
+      {error ? <p className="banner err">{error}</p> : null}
+      {newCount > 0 ? <p className="banner new">새 공고 {newCount}건이 올라왔습니다.</p> : null}
+
+      <div className="layout">
+        <FilterPanel
+          filters={filters}
+          onChange={setFilters}
+          onSubmit={() => void runFetch(filters, false)}
+          onReset={() => {
+            const next = defaultFilters();
+            setFilters(next);
+            void runFetch(next, false);
+          }}
+          loading={loading}
+        />
+        <NoticeList
+          items={data?.items ?? []}
+          newKeys={newKeys}
+          loading={loading}
+          sample={Boolean(data?.sample)}
+          truncated={Boolean(data?.truncated)}
+          totalCount={data?.totalCount ?? 0}
+          errors={data?.errors ?? []}
+          fetchedAt={data?.fetchedAt ?? null}
+        />
+      </div>
+    </main>
+  );
+}
