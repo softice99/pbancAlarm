@@ -5,7 +5,7 @@ import { FilterPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
 import { SaveDialog } from "@/components/SaveDialog";
 import { delayToNextCron } from "@/lib/cron";
-import { defaultFilters, loadNotifyMail, loadSeen, normalizeFilters, saveNotifyMail, saveSeen } from "@/lib/filters";
+import { defaultFilters, loadSeen, normalizeFilters, saveSeen } from "@/lib/filters";
 import { formatStamp, rangeDays, todayRange } from "@/lib/format";
 import { describeCron } from "@/lib/schedule";
 import type { Filters, NoticesResponse, SmtpPreview } from "@/lib/types";
@@ -25,11 +25,9 @@ export function HomeClient() {
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
-  const notifyMailsRef = useRef<string[]>([]);
 
   useEffect(() => {
     seen.current = loadSeen();
-    notifyMailsRef.current = loadNotifyMail();
     void (async () => {
       try {
         const res = await fetch("/api/settings", { cache: "no-store" });
@@ -109,9 +107,6 @@ export function HomeClient() {
     try {
       const res = await fetch(`/api/notices?${params.toString()}`, {
         cache: "no-store",
-        headers: notifyMailsRef.current.length
-          ? { "x-pbanc-mail": notifyMailsRef.current.join(",") }
-          : undefined,
       });
       const json = (await res.json()) as NoticesResponse & { error?: string };
       if (!res.ok) {
@@ -246,10 +241,6 @@ export function HomeClient() {
               smtp?: SmtpPreview | null;
             };
             if (!res.ok) return { error: json.error || "비밀번호가 올바르지 않습니다." };
-            if (json.mailAddresses?.length) {
-              notifyMailsRef.current = json.mailAddresses;
-              saveNotifyMail(json.mailAddresses);
-            }
             return {
               mailAddresses: json.mailAddresses ?? [],
               filters: json.filters ? normalizeFilters(json.filters) : null,
@@ -275,8 +266,6 @@ export function HomeClient() {
             const json = (await res.json()) as { error?: string; filters?: Filters };
             if (!res.ok) return { error: json.error || "저장에 실패했습니다." };
             if (mailAddresses.trim()) {
-              saveNotifyMail(mailAddresses);
-              notifyMailsRef.current = loadNotifyMail();
               setMailHint("알림 메일 주소를 저장했습니다. 조회하면 새 공고를 메일로 보냅니다.");
               setMailOk(true);
             } else {

@@ -1,7 +1,6 @@
 import nodemailer from "nodemailer";
 import { delayToNextCron } from "./cron";
 import { formatDt, formatWon, todayRange } from "./format";
-import { parseMailAddresses } from "./mail";
 import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
@@ -201,7 +200,7 @@ export async function sendTestMail(addresses: string[]): Promise<MailNotify> {
 export async function notifyNewNotices(
   items: Notice[],
   sample: boolean,
-  extra?: { addresses?: string[]; mailed?: Set<string> },
+  extra?: { mailed?: Set<string> },
 ): Promise<MailNotify & { mailedKeys: string[] }> {
   const empty = (message: string): MailNotify & { mailedKeys: string[] } => ({
     ...skip(message),
@@ -217,8 +216,7 @@ export async function notifyNewNotices(
   g.__pbancMailUntil = Date.now() + MAIL_LOCK_MS;
   try {
     const stored = await readMail();
-    const extraAddresses = parseMailAddresses(extra?.addresses ?? []);
-    const addresses = stored.addresses.length ? stored.addresses : extraAddresses;
+    const addresses = stored.addresses;
     if (!addresses.length) {
       return empty("저장된 알림 메일 주소가 없습니다. 조건 저장에서 넣어 주세요.");
     }
