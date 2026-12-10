@@ -14,6 +14,8 @@ type Props = {
   onSubmit: () => void;
   onReset: () => void;
   onSave: (password: string) => void;
+  mailAddresses: string;
+  onMailAddressesChange: (value: string) => void;
   loading: boolean;
   saving: boolean;
   saveMessage: string;
@@ -26,6 +28,8 @@ export function FilterPanel({
   onSubmit,
   onReset,
   onSave,
+  mailAddresses,
+  onMailAddressesChange,
   loading,
   saving,
   saveMessage,
@@ -214,7 +218,7 @@ export function FilterPanel({
           checked={filters.bidClseExcpYn}
           onChange={(e) => set("bidClseExcpYn", e.target.checked)}
         />
-        마감된 공고 제외
+        입찰마감 공고 제외
       </label>
       <label className="toggle">
         <input
@@ -261,6 +265,17 @@ export function FilterPanel({
       </div>
 
       <div className="save-box">
+        <div className="field">
+          <label htmlFor="mailAddresses">알림 메일 주소</label>
+          <textarea
+            id="mailAddresses"
+            rows={3}
+            value={mailAddresses}
+            onChange={(e) => onMailAddressesChange(e.target.value)}
+            placeholder="one@example.com"
+          />
+        </div>
+        <p className="hint">줄 또는 쉼표로 구분해 최대 20개. 조건과 함께 파일로 저장됩니다. SMTP가 서버에 있어야 메일이 나갑니다.</p>
         <div className="field">
           <label htmlFor="adminPassword">관리자 비밀번호</label>
           <input

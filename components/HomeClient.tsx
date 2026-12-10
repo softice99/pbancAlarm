@@ -18,6 +18,7 @@ export function HomeClient() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveOk, setSaveOk] = useState(false);
+  const [mailAddresses, setMailAddresses] = useState("");
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
@@ -27,10 +28,16 @@ export function HomeClient() {
     void (async () => {
       try {
         const res = await fetch("/api/settings", { cache: "no-store" });
-        const json = (await res.json()) as { filters?: Filters | null };
+        const json = (await res.json()) as {
+          filters?: Filters | null;
+          mailAddresses?: string[];
+        };
         if (json.filters) {
           setFilters(json.filters);
           filtersRef.current = json.filters;
+        }
+        if (Array.isArray(json.mailAddresses)) {
+          setMailAddresses(json.mailAddresses.join("\n"));
         }
       } catch {
         /* 파일이 없으면 기본값 */
@@ -167,9 +174,13 @@ export function HomeClient() {
                 const res = await fetch("/api/settings", {
                   method: "POST",
                   headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ password, filters }),
+                  body: JSON.stringify({ password, filters, mailAddresses }),
                 });
-                const json = (await res.json()) as { error?: string; filters?: Filters };
+                const json = (await res.json()) as {
+                  error?: string;
+                  filters?: Filters;
+                  mailAddresses?: string[];
+                };
                 if (!res.ok) {
                   setSaveOk(false);
                   setSaveMessage(json.error || "저장에 실패했습니다.");
@@ -179,8 +190,11 @@ export function HomeClient() {
                   setFilters(json.filters);
                   filtersRef.current = json.filters;
                 }
+                if (Array.isArray(json.mailAddresses)) {
+                  setMailAddresses(json.mailAddresses.join("\n"));
+                }
                 setSaveOk(true);
-                setSaveMessage("조건과 조회 주기를 파일에 저장했습니다.");
+                setSaveMessage("조건, 조회 주기, 메일 주소를 파일에 저장했습니다.");
               } catch {
                 setSaveOk(false);
                 setSaveMessage("서버에 연결하지 못했습니다.");
@@ -189,6 +203,8 @@ export function HomeClient() {
               }
             })();
           }}
+          mailAddresses={mailAddresses}
+          onMailAddressesChange={setMailAddresses}
           loading={loading}
           saving={saving}
           saveMessage={saveMessage}

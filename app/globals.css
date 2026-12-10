@@ -40,7 +40,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -157,7 +158,8 @@ h1 {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -168,12 +170,18 @@ h1 {
   color: var(--ink);
 }
 
+.field textarea {
+  resize: vertical;
+  min-height: 4.5em;
+}
+
 input[type="datetime-local"] {
   font-size: 13px;
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: 2px solid #c9d6ea;
   border-color: var(--navy);
 }

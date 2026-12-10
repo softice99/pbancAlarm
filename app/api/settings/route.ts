@@ -1,4 +1,7 @@
 import { normalizeFilters } from "@/lib/filters";
+import { parseMailAddresses } from "@/lib/mail";
+import { readMail, writeMail } from "@/lib/mail-store";
+import { scheduleAlarm } from "@/lib/notify";
 import { allowRequest } from "@/lib/rate-limit";
 import {
   adminPasswordConfigured,
@@ -12,10 +15,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const saved = await readSettings();
+  const mail = await readMail();
+  scheduleAlarm();
   return Response.json(
     {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
+      mailAddresses: mail.addresses,
     },
     { headers: { "cache-control": "private, no-store" } },
   );
@@ -52,11 +58,31 @@ export async function POST(request: Request) {
     );
   }
 
+  const mailRaw =
+    typeof record.mailAddresses === "string"
+      ? record.mailAddresses
+      : Array.isArray(record.mailAddresses)
+        ? record.mailAddresses.join("\n")
+        : "";
+  const mailAddresses = parseMailAddresses(mailRaw);
+  if (mailRaw.trim() && !mailAddresses.length) {
+    return Response.json(
+      { error: "올바른 메일 주소를 입력하세요." },
+      { status: 400, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
   const filters = normalizeFilters(record.filters);
   try {
     const saved = await writeSettings(filters);
+    const mail = await writeMail(mailAddresses);
+    scheduleAlarm();
     return Response.json(
-      { filters: saved.filters, savedAt: saved.savedAt },
+      {
+        filters: saved.filters,
+        savedAt: saved.savedAt,
+        mailAddresses: mail.addresses,
+      },
       { headers: { "cache-control": "private, no-store" } },
     );
   } catch {

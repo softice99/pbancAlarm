@@ -1,3 +1,4 @@
+import { notifyNewNotices, scheduleAlarm } from "@/lib/notify";
 import { fetchNotices, parseQuery } from "@/lib/pps";
 import { allowRequest } from "@/lib/rate-limit";
 
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
 
   try {
     const data = await fetchNotices(parsed);
+    scheduleAlarm();
+    void notifyNewNotices(data.items, data.sample);
     return Response.json(data, {
       headers: { "cache-control": "private, no-store" },
     });

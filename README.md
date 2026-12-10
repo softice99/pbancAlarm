@@ -4,10 +4,11 @@
 
 ## 쓰는 법
 
-1. 왼쪽에서 업무구분·키워드·기간·기관·금액·업종·지역·조회 간격(분)을 정합니다.
+1. 왼쪽에서 업무구분·키워드·기간·기관·금액·업종·지역·조회 간격(분)을 정합니다. **입찰마감 공고 제외**를 켜면 마감 시각이 지난 공고는 목록에 넣지 않습니다.
 2. **조회**를 누르거나, 자동 조회 간격에 맞춰 같은 조건으로 다시 불러옵니다.
-3. 관리자는 비밀번호를 넣고 **조건 저장**을 누르면 조건과 조회 주기가 서버의 `data/settings.json` 파일에 남습니다. 데이터베이스는 쓰지 않습니다.
-4. 목록에서 공고명·기관·추정가격·마감·나라장터 링크를 확인합니다.
+3. 관리자는 알림 메일 주소와 비밀번호를 넣고 **조건 저장**을 누르면 조건·조회 주기·메일 주소가 서버 파일(`data/settings.json`, `data/mail.json`)에 남습니다. 데이터베이스는 쓰지 않습니다.
+4. 저장한 조건으로 새 공고가 나오면 SMTP로 메일을 보냅니다. 이미 알린 공고는 `data/seen.json`에 기록해 다시 보내지 않습니다.
+5. 목록에서 공고명·기관·추정가격·마감·나라장터 링크를 확인합니다.
 
 조회 기간은 API 한도상 **최대 7일**입니다. 시각은 한국시간입니다.
 
@@ -16,7 +17,8 @@
 ```bash
 npm install
 cp .env.example .env.local
-# .env.local 에 DATA_GO_KR_SERVICE_KEY 와, 조건 저장용 ADMIN_PASSWORD 를 넣습니다.
+# .env.local 에 DATA_GO_KR_SERVICE_KEY, 조건 저장용 ADMIN_PASSWORD,
+# 메일 알림용 SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM 를 넣습니다.
 npm run dev
 ```
 
@@ -27,8 +29,8 @@ npm run dev
 키가 클라이언트 번들에 들어가지 않도록 **서버 환경 변수가 있는** 호스트에 올립니다. GitHub Pages는 키를 숨길 수 없어 쓰지 않습니다.
 
 1. 이 저장소를 [Vercel](https://vercel.com)에 Import합니다. Framework Preset은 Next.js입니다.
-2. Environment Variable: `DATA_GO_KR_SERVICE_KEY` (공공데이터포털 Decoding 키), `ADMIN_PASSWORD` (조건 저장)
-3. Production / Preview 모두에 넣고 Deploy합니다. 조건 파일은 런타임에 `data/settings.json`(쓰기 불가 시 `/tmp`)에 저장됩니다.
+2. Environment Variable: `DATA_GO_KR_SERVICE_KEY` (공공데이터포털 Decoding 키), `ADMIN_PASSWORD` (조건 저장), 메일 알림용 `SMTP_HOST` · `SMTP_PORT` · `SMTP_USER` · `SMTP_PASS` · `SMTP_FROM`
+3. Production / Preview 모두에 넣고 Deploy합니다. 조건·메일·발송 기록 파일은 런타임에 `data/`(쓰기 불가 시 `/tmp`)에 저장됩니다. 서버리스 호스트는 프로세스가 꺼지면 타이머가 멈추므로, 자동 조회 페이지를 열어 두거나 Node 서버가 계속 떠 있을 때 메일이 나갑니다.
 
 GitHub Actions 등으로 다른 Node 호스트에 올려도 됩니다. 빌드는 `npm run build`, 실행은 `npm run start`이며 역시 같은 환경 변수만 서버에 두면 됩니다.
 

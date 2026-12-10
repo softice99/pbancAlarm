@@ -1,7 +1,7 @@
 import { sampleNotices } from "./sample";
-import type { BsnsDiv, FetchError, Notice, NoticesResponse } from "./types";
+import type { BsnsDiv, FetchError, Filters, Notice, NoticesResponse } from "./types";
 import { BSNS_DIVS } from "./types";
-import { inputToApi, parseApiDt } from "./format";
+import { inputToApi, isClosed, parseApiDt, toInputValue } from "./format";
 
 const BASE = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02";
 
@@ -212,6 +212,7 @@ function includes(hay: string, needle: string) {
 
 function applyClientFilters(items: Notice[], query: QueryInput): Notice[] {
   return items.filter((item) => {
+    if (query.bidClseExcpYn && isClosed(item.bidClseDt)) return false;
     if (query.excludeCancel && item.ntceKindNm.includes("취소")) return false;
     if (!includes(item.bidMethdNm, query.bidMethdNm)) return false;
     if (!includes(item.cntrctCnclsMthdNm, query.cntrctCnclsMthdNm)) return false;
@@ -296,6 +297,33 @@ export function parseQuery(search: URLSearchParams): QueryInput | { error: strin
     bidMethdNm: (search.get("bidMethdNm") ?? "").trim().slice(0, 40),
     cntrctCnclsMthdNm: (search.get("cntrctCnclsMthdNm") ?? "").trim().slice(0, 40),
   };
+}
+
+export function filtersToQuery(filters: Filters): QueryInput | { error: string } {
+  let { bgn, end } = filters;
+  const startMs = parseApiDt(inputToApi(bgn));
+  const endMs = parseApiDt(inputToApi(end));
+  if (startMs != null && endMs != null && endMs - startMs > 7 * 24 * 60 * 60 * 1000 + 100) {
+    bgn = toInputValue(new Date(endMs - 7 * 24 * 60 * 60 * 1000));
+  }
+  const params = new URLSearchParams();
+  params.set("bsnsDivs", filters.bsnsDivs.join(","));
+  params.set("inqryDiv", filters.inqryDiv);
+  params.set("bgn", bgn);
+  params.set("end", end);
+  if (filters.bidNtceNm) params.set("bidNtceNm", filters.bidNtceNm);
+  if (filters.ntceInsttNm) params.set("ntceInsttNm", filters.ntceInsttNm);
+  if (filters.dminsttNm) params.set("dminsttNm", filters.dminsttNm);
+  if (filters.presmptPrceBgn) params.set("presmptPrceBgn", filters.presmptPrceBgn);
+  if (filters.presmptPrceEnd) params.set("presmptPrceEnd", filters.presmptPrceEnd);
+  if (filters.indstrytyCd) params.set("indstrytyCd", filters.indstrytyCd);
+  if (filters.indstrytyNm) params.set("indstrytyNm", filters.indstrytyNm);
+  if (filters.prtcptLmtRgnCd) params.set("prtcptLmtRgnCd", filters.prtcptLmtRgnCd);
+  params.set("bidClseExcpYn", filters.bidClseExcpYn ? "Y" : "N");
+  params.set("excludeCancel", filters.excludeCancel ? "Y" : "N");
+  if (filters.bidMethdNm) params.set("bidMethdNm", filters.bidMethdNm);
+  if (filters.cntrctCnclsMthdNm) params.set("cntrctCnclsMthdNm", filters.cntrctCnclsMthdNm);
+  return parseQuery(params);
 }
 
 function buildParams(query: QueryInput, bsnsDiv: BsnsDiv): URLSearchParams {
