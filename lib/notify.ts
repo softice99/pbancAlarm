@@ -67,6 +67,9 @@ function skip(message: string): MailNotify {
 
 function sanitizeSmtpError(err: unknown): string {
   const raw = err instanceof Error ? err.message : "메일 서버에 연결하지 못했습니다.";
+  if (/535|BadCredentials|Username and Password not accepted|Invalid login/i.test(raw)) {
+    return "Gmail이 계정 또는 비밀번호를 거절했습니다. 일반 비밀번호가 아니라 Google 앱 비밀번호(16자리, 공백 없이)를 SMTP_PASS에 넣으세요.";
+  }
   return raw.replace(/\b[\w.+-]+@[\w.-]+\b/g, "[주소]").replace(/\s+/g, " ").trim().slice(0, 180);
 }
 
@@ -131,19 +134,27 @@ async function sendResend(from: string, addresses: string[], body: MailBody) {
 async function sendSmtp(from: string, addresses: string[], body: MailBody) {
   const host = process.env.SMTP_HOST?.trim();
   const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const pass = process.env.SMTP_PASS?.replace(/\s+/g, "").trim();
   if (!host) throw new Error("SMTP 설정이 없습니다.");
   const port = Number(process.env.SMTP_PORT) || 587;
-  const transport = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: user && pass ? { user, pass } : undefined,
+  const auth = user && pass ? { user, pass } : undefined;
+  const timeouts = {
     connectionTimeout: 12_000,
     greetingTimeout: 12_000,
     socketTimeout: 15_000,
-    tls: { minVersion: "TLSv1.2" },
-  });
+  } as const;
+  const transport = nodemailer.createTransport(
+    /gmail\.com$/i.test(host)
+      ? { service: "gmail", auth, ...timeouts }
+      : {
+          host,
+          port,
+          secure: port === 465,
+          auth,
+          tls: { minVersion: "TLSv1.2" },
+          ...timeouts,
+        },
+  );
   await transport.sendMail({
     from,
     to: addresses,
