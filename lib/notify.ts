@@ -6,7 +6,7 @@ import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
 import { readSettings } from "./settings-store";
-import type { MailNotify, Notice } from "./types";
+import type { MailNotify, Notice, SmtpPreview } from "./types";
 
 type AlarmGlobal = typeof globalThis & {
   __pbancAlarmTimer?: ReturnType<typeof setTimeout>;
@@ -41,6 +41,24 @@ export function isSmtpConfigured(): boolean {
 
 export function isMailConfigured(): boolean {
   return isResendConfigured() || isSmtpConfigured();
+}
+
+export function smtpPreview(): SmtpPreview {
+  const host = process.env.SMTP_HOST?.trim() ?? "";
+  const port = process.env.SMTP_PORT?.trim() || (host ? "587" : "");
+  const user = process.env.SMTP_USER?.trim() ?? "";
+  const from = process.env.SMTP_FROM?.trim() ?? "";
+  const passSet = Boolean(process.env.SMTP_PASS?.trim());
+  const resendSet = isResendConfigured();
+  return {
+    host,
+    port,
+    user,
+    from,
+    passSet,
+    resendSet,
+    via: resendSet ? "resend" : isSmtpConfigured() ? "smtp" : "none",
+  };
 }
 
 function skip(message: string): MailNotify {

@@ -85,6 +85,16 @@ export type MailNotify = {
   message: string;
 };
 
+export type SmtpPreview = {
+  host: string;
+  port: string;
+  user: string;
+  from: string;
+  passSet: boolean;
+  resendSet: boolean;
+  via: "resend" | "smtp" | "none";
+};
+
 export type NoticesResponse = {
   sample: boolean;
   fetchedAt: string;

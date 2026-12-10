@@ -8,7 +8,7 @@ import { delayToNextCron } from "@/lib/cron";
 import { defaultFilters, loadNotifyMail, loadSeen, normalizeFilters, saveNotifyMail, saveSeen } from "@/lib/filters";
 import { formatStamp, rangeDays, todayRange } from "@/lib/format";
 import { describeCron } from "@/lib/schedule";
-import type { Filters, NoticesResponse } from "@/lib/types";
+import type { Filters, NoticesResponse, SmtpPreview } from "@/lib/types";
 
 export function HomeClient() {
   const [filters, setFilters] = useState<Filters>(defaultFilters);
@@ -243,6 +243,7 @@ export function HomeClient() {
               error?: string;
               mailAddresses?: string[];
               filters?: Filters | null;
+              smtp?: SmtpPreview | null;
             };
             if (!res.ok) return { error: json.error || "비밀번호가 올바르지 않습니다." };
             if (json.mailAddresses?.length) {
@@ -252,6 +253,7 @@ export function HomeClient() {
             return {
               mailAddresses: json.mailAddresses ?? [],
               filters: json.filters ? normalizeFilters(json.filters) : null,
+              smtp: json.smtp ?? null,
             };
           } catch {
             return { error: "서버에 연결하지 못했습니다." };

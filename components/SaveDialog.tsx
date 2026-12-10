@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScheduleFields } from "@/components/ScheduleFields";
 import { cronToForm, defaultSchedule, formToCron, type ScheduleForm } from "@/lib/schedule";
-import type { Filters } from "@/lib/types";
+import type { Filters, SmtpPreview } from "@/lib/types";
 
 type Step = "password" | "form";
 
@@ -14,6 +14,7 @@ type Props = {
     error?: string;
     mailAddresses?: string[];
     filters?: Filters | null;
+    smtp?: SmtpPreview | null;
   }>;
   onSave: (
     password: string,
@@ -32,6 +33,7 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving
   const [message, setMessage] = useState("");
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [smtp, setSmtp] = useState<SmtpPreview | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving
     setPassword("");
     setMailAddresses("");
     setSchedule(defaultSchedule());
+    setSmtp(null);
     setMessage("");
     setOk(false);
     const t = window.setTimeout(() => passwordRef.current?.focus(), 50);
@@ -68,6 +71,7 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving
         return;
       }
       setMailAddresses((result.mailAddresses ?? []).join("\n"));
+      setSmtp(result.smtp ?? null);
       if (result.filters) {
         setSchedule(cronToForm(result.filters.pollCron, result.filters.autoPoll));
       }
@@ -155,6 +159,32 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving
           <>
             <h2 id="save-dialog-title">조건 저장</h2>
             <p className="hint">파일에 저장된 조회 주기와 알림 메일을 확인하고 고칠 수 있습니다. 저장하면 조회 조건과 함께 남습니다.</p>
+            <section className="smtp-preview">
+              <h3>서버 메일 시크릿</h3>
+              <p className="hint">앱에 연결된 값입니다. 비밀번호는 표시하지 않습니다. 바꾸려면 앱 시크릿에서 수정하세요.</p>
+              <dl>
+                <dt>SMTP_HOST</dt>
+                <dd>{smtp?.host || "없음"}</dd>
+                <dt>SMTP_PORT</dt>
+                <dd>{smtp?.port || "없음"}</dd>
+                <dt>SMTP_USER</dt>
+                <dd>{smtp?.user || "없음"}</dd>
+                <dt>SMTP_FROM</dt>
+                <dd>{smtp?.from || "없음"}</dd>
+                <dt>SMTP_PASS</dt>
+                <dd>{smtp?.passSet ? "설정됨" : "없음"}</dd>
+                <dt>RESEND_API_KEY</dt>
+                <dd>{smtp?.resendSet ? "설정됨" : "없음"}</dd>
+                <dt>실제 발송</dt>
+                <dd>
+                  {smtp?.via === "resend"
+                    ? "Resend (HTTPS)"
+                    : smtp?.via === "smtp"
+                      ? "SMTP"
+                      : "없음"}
+                </dd>
+              </dl>
+            </section>
             <ScheduleFields value={schedule} onChange={setSchedule} />
             <div className="field">
               <label htmlFor="mailAddresses">알림 메일 주소</label>
