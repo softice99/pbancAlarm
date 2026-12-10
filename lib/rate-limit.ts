@@ -9,11 +9,11 @@ function clientKey(request: Request): string {
   return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-export function allowRequest(request: Request): boolean {
+export function allowRequest(request: Request, max = MAX_HITS): boolean {
   const key = clientKey(request);
   const now = Date.now();
   const recent = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_HITS) {
+  if (recent.length >= max) {
     hits.set(key, recent);
     return false;
   }

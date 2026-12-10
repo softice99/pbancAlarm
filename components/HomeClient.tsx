@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilterPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
-import { defaultFilters, loadFilters, loadSeen, saveFilters, saveSeen } from "@/lib/filters";
+import { defaultFilters, loadSeen, saveSeen } from "@/lib/filters";
 import { formatStamp, rangeDays, toInputValue } from "@/lib/format";
 import type { Filters, NoticesResponse } from "@/lib/types";
 
@@ -15,23 +15,34 @@ export function HomeClient() {
   const [error, setError] = useState("");
   const [newKeys, setNewKeys] = useState<Set<string>>(new Set());
   const [newCount, setNewCount] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveOk, setSaveOk] = useState(false);
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
 
   useEffect(() => {
-    const loaded = loadFilters();
-    setFilters(loaded);
-    filtersRef.current = loaded;
     seen.current = loadSeen();
-    setHydrated(true);
+    void (async () => {
+      try {
+        const res = await fetch("/api/settings", { cache: "no-store" });
+        const json = (await res.json()) as { filters?: Filters | null };
+        if (json.filters) {
+          setFilters(json.filters);
+          filtersRef.current = json.filters;
+        }
+      } catch {
+        /* 파일이 없으면 기본값 */
+      } finally {
+        setHydrated(true);
+      }
+    })();
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    saveFilters(filters);
     filtersRef.current = filters;
-  }, [filters, hydrated]);
+  }, [filters]);
 
   const runFetch = useCallback(async (next: Filters, bumpEnd: boolean) => {
     const used = bumpEnd ? { ...next, end: toInputValue(new Date()) } : next;
@@ -148,7 +159,40 @@ export function HomeClient() {
             setFilters(next);
             void runFetch(next, false);
           }}
+          onSave={(password) => {
+            void (async () => {
+              setSaving(true);
+              setSaveMessage("");
+              try {
+                const res = await fetch("/api/settings", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ password, filters }),
+                });
+                const json = (await res.json()) as { error?: string; filters?: Filters };
+                if (!res.ok) {
+                  setSaveOk(false);
+                  setSaveMessage(json.error || "저장에 실패했습니다.");
+                  return;
+                }
+                if (json.filters) {
+                  setFilters(json.filters);
+                  filtersRef.current = json.filters;
+                }
+                setSaveOk(true);
+                setSaveMessage("조건과 조회 주기를 파일에 저장했습니다.");
+              } catch {
+                setSaveOk(false);
+                setSaveMessage("서버에 연결하지 못했습니다.");
+              } finally {
+                setSaving(false);
+              }
+            })();
+          }}
           loading={loading}
+          saving={saving}
+          saveMessage={saveMessage}
+          saveOk={saveOk}
         />
         <NoticeList
           items={data?.items ?? []}

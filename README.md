@@ -4,9 +4,10 @@
 
 ## 쓰는 법
 
-1. 왼쪽에서 업무구분·키워드·기간·기관·금액·업종·지역을 정합니다.
+1. 왼쪽에서 업무구분·키워드·기간·기관·금액·업종·지역·조회 간격(분)을 정합니다.
 2. **조회**를 누르거나, 자동 조회 간격에 맞춰 같은 조건으로 다시 불러옵니다.
-3. 목록에서 공고명·기관·추정가격·마감·나라장터 링크를 확인합니다.
+3. 관리자는 비밀번호를 넣고 **조건 저장**을 누르면 조건과 조회 주기가 서버의 `data/settings.json` 파일에 남습니다. 데이터베이스는 쓰지 않습니다.
+4. 목록에서 공고명·기관·추정가격·마감·나라장터 링크를 확인합니다.
 
 조회 기간은 API 한도상 **최대 7일**입니다. 시각은 한국시간입니다.
 
@@ -15,7 +16,7 @@
 ```bash
 npm install
 cp .env.example .env.local
-# .env.local 의 DATA_GO_KR_SERVICE_KEY 에 공공데이터포털 Decoding 인증키를 넣습니다.
+# .env.local 에 DATA_GO_KR_SERVICE_KEY 와, 조건 저장용 ADMIN_PASSWORD 를 넣습니다.
 npm run dev
 ```
 
@@ -26,9 +27,8 @@ npm run dev
 키가 클라이언트 번들에 들어가지 않도록 **서버 환경 변수가 있는** 호스트에 올립니다. GitHub Pages는 키를 숨길 수 없어 쓰지 않습니다.
 
 1. 이 저장소를 [Vercel](https://vercel.com)에 Import합니다. Framework Preset은 Next.js입니다.
-2. Environment Variable 이름: `DATA_GO_KR_SERVICE_KEY`
-3. 값은 공공데이터포털 **일반 인증키(Decoding)**. 나라장터 입찰공고정보서비스 활용이 승인된 키여야 합니다.
-4. Production / Preview 모두에 넣고 Deploy합니다.
+2. Environment Variable: `DATA_GO_KR_SERVICE_KEY` (공공데이터포털 Decoding 키), `ADMIN_PASSWORD` (조건 저장)
+3. Production / Preview 모두에 넣고 Deploy합니다. 조건 파일은 런타임에 `data/settings.json`(쓰기 불가 시 `/tmp`)에 저장됩니다.
 
 GitHub Actions 등으로 다른 Node 호스트에 올려도 됩니다. 빌드는 `npm run build`, 실행은 `npm run start`이며 역시 같은 환경 변수만 서버에 두면 됩니다.
 

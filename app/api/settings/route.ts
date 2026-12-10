@@ -1,0 +1,68 @@
+import { normalizeFilters } from "@/lib/filters";
+import { allowRequest } from "@/lib/rate-limit";
+import {
+  adminPasswordConfigured,
+  readSettings,
+  verifyAdminPassword,
+  writeSettings,
+} from "@/lib/settings-store";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const saved = await readSettings();
+  return Response.json(
+    {
+      filters: saved?.filters ?? null,
+      savedAt: saved?.savedAt ?? null,
+    },
+    { headers: { "cache-control": "private, no-store" } },
+  );
+}
+
+export async function POST(request: Request) {
+  if (!allowRequest(request, 8)) {
+    return Response.json(
+      { error: "요청이 너무 잦습니다. 잠시 후 다시 저장하세요." },
+      { status: 429, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  if (!adminPasswordConfigured()) {
+    return Response.json(
+      { error: "관리자 비밀번호가 서버에 설정되어 있지 않습니다." },
+      { status: 503, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "요청 본문이 올바르지 않습니다." }, { status: 400 });
+  }
+
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const password = typeof record.password === "string" ? record.password : "";
+  if (!verifyAdminPassword(password)) {
+    return Response.json(
+      { error: "비밀번호가 올바르지 않습니다." },
+      { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  const filters = normalizeFilters(record.filters);
+  try {
+    const saved = await writeSettings(filters);
+    return Response.json(
+      { filters: saved.filters, savedAt: saved.savedAt },
+      { headers: { "cache-control": "private, no-store" } },
+    );
+  } catch {
+    return Response.json(
+      { error: "조건 파일을 저장하지 못했습니다." },
+      { status: 500, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+}

@@ -1,7 +1,6 @@
-import { BSNS_DIVS, type BsnsDiv, type Filters } from "./types";
+import { BSNS_DIVS, POLL_MINUTES_MAX, POLL_MINUTES_MIN, type BsnsDiv, type Filters } from "./types";
 import { defaultRange } from "./format";
 
-const STORAGE_KEY = "pbancAlarm.filters.v1";
 const SEEN_KEY = "pbancAlarm.seen.v1";
 
 const VALID_DIV = new Set<BsnsDiv>(BSNS_DIVS.map((d) => d.id));
@@ -34,36 +33,37 @@ function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
-export function loadFilters(): Filters {
+export function normalizeFilters(raw: unknown): Filters {
   const base = defaultFilters();
-  if (typeof window === "undefined") return base;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<Filters>;
-    const bsnsDivs = Array.isArray(parsed.bsnsDivs)
-      ? parsed.bsnsDivs.filter((id): id is BsnsDiv => VALID_DIV.has(id as BsnsDiv))
-      : base.bsnsDivs;
-    return {
-      ...base,
-      ...parsed,
-      bsnsDivs: bsnsDivs.length ? bsnsDivs : base.bsnsDivs,
-      inqryDiv: parsed.inqryDiv === "2" ? "2" : "1",
-      bidNtceNm: asString(parsed.bidNtceNm),
-      bgn: asString(parsed.bgn, base.bgn),
-      end: asString(parsed.end, base.end),
-      autoPoll: parsed.autoPoll !== false,
-      pollMinutes: Number(parsed.pollMinutes) > 0 ? Number(parsed.pollMinutes) : 5,
-      bidClseExcpYn: parsed.bidClseExcpYn !== false,
-      excludeCancel: parsed.excludeCancel !== false,
-    };
-  } catch {
-    return base;
-  }
-}
-
-export function saveFilters(filters: Filters) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
+  if (!raw || typeof raw !== "object") return base;
+  const parsed = raw as Partial<Filters>;
+  const bsnsDivs = Array.isArray(parsed.bsnsDivs)
+    ? parsed.bsnsDivs.filter((id): id is BsnsDiv => VALID_DIV.has(id as BsnsDiv))
+    : base.bsnsDivs;
+  const poll = Number(parsed.pollMinutes);
+  return {
+    ...base,
+    bsnsDivs: bsnsDivs.length ? bsnsDivs : base.bsnsDivs,
+    inqryDiv: parsed.inqryDiv === "2" ? "2" : "1",
+    bidNtceNm: asString(parsed.bidNtceNm),
+    bgn: asString(parsed.bgn, base.bgn),
+    end: asString(parsed.end, base.end),
+    ntceInsttNm: asString(parsed.ntceInsttNm),
+    dminsttNm: asString(parsed.dminsttNm),
+    presmptPrceBgn: asString(parsed.presmptPrceBgn).replace(/[^\d]/g, ""),
+    presmptPrceEnd: asString(parsed.presmptPrceEnd).replace(/[^\d]/g, ""),
+    indstrytyCd: asString(parsed.indstrytyCd).replace(/[^\d]/g, "").slice(0, 4),
+    indstrytyNm: asString(parsed.indstrytyNm),
+    prtcptLmtRgnCd: asString(parsed.prtcptLmtRgnCd),
+    bidMethdNm: asString(parsed.bidMethdNm),
+    cntrctCnclsMthdNm: asString(parsed.cntrctCnclsMthdNm),
+    autoPoll: parsed.autoPoll !== false,
+    pollMinutes: Number.isFinite(poll)
+      ? Math.min(POLL_MINUTES_MAX, Math.max(POLL_MINUTES_MIN, Math.round(poll)))
+      : 5,
+    bidClseExcpYn: parsed.bidClseExcpYn !== false,
+    excludeCancel: parsed.excludeCancel !== false,
+  };
 }
 
 export function loadSeen(): Set<string> {

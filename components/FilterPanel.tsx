@@ -1,6 +1,8 @@
+import { useState } from "react";
 import {
   BSNS_DIVS,
-  POLL_MINUTES,
+  POLL_MINUTES_MAX,
+  POLL_MINUTES_MIN,
   REGION_OPTIONS,
   type BsnsDiv,
   type Filters,
@@ -11,10 +13,24 @@ type Props = {
   onChange: (next: Filters) => void;
   onSubmit: () => void;
   onReset: () => void;
+  onSave: (password: string) => void;
   loading: boolean;
+  saving: boolean;
+  saveMessage: string;
+  saveOk: boolean;
 };
 
-export function FilterPanel({ filters, onChange, onSubmit, onReset, loading }: Props) {
+export function FilterPanel({
+  filters,
+  onChange,
+  onSubmit,
+  onReset,
+  onSave,
+  loading,
+  saving,
+  saveMessage,
+  saveOk,
+}: Props) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     onChange({ ...filters, [key]: value });
   };
@@ -26,6 +42,7 @@ export function FilterPanel({ filters, onChange, onSubmit, onReset, loading }: P
       : [...filters.bsnsDivs, id];
     set("bsnsDivs", bsnsDivs.length ? bsnsDivs : [id]);
   };
+  const [password, setPassword] = useState("");
 
   return (
     <form
@@ -216,20 +233,23 @@ export function FilterPanel({ filters, onChange, onSubmit, onReset, loading }: P
         자동 조회
       </label>
       <div className="field">
-        <label htmlFor="pollMinutes">자동 조회 간격</label>
-        <select
+        <label htmlFor="pollMinutes">자동 조회 간격(분)</label>
+        <input
           id="pollMinutes"
+          type="number"
+          min={POLL_MINUTES_MIN}
+          max={POLL_MINUTES_MAX}
           value={filters.pollMinutes}
-          onChange={(e) => set("pollMinutes", Number(e.target.value))}
-          disabled={!filters.autoPoll}
-        >
-          {POLL_MINUTES.map((m) => (
-            <option key={m} value={m}>
-              {m}분
-            </option>
-          ))}
-        </select>
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (!Number.isFinite(n)) return;
+            set("pollMinutes", Math.min(POLL_MINUTES_MAX, Math.max(POLL_MINUTES_MIN, Math.round(n))));
+          }}
+        />
       </div>
+      <p className="hint">
+        {POLL_MINUTES_MIN}~{POLL_MINUTES_MAX}분. 저장하면 서버 파일에 남고 다음 접속부터 이 주기로 조회합니다.
+      </p>
 
       <div className="actions">
         <button className="primary" type="submit" disabled={loading}>
@@ -238,6 +258,28 @@ export function FilterPanel({ filters, onChange, onSubmit, onReset, loading }: P
         <button className="ghost" type="button" onClick={onReset}>
           초기화
         </button>
+      </div>
+
+      <div className="save-box">
+        <div className="field">
+          <label htmlFor="adminPassword">관리자 비밀번호</label>
+          <input
+            id="adminPassword"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+        <button
+          className="primary"
+          type="button"
+          disabled={saving || !password}
+          onClick={() => onSave(password)}
+        >
+          {saving ? "저장 중…" : "조건 저장"}
+        </button>
+        {saveMessage ? <p className={saveOk ? "hint ok" : "hint err"}>{saveMessage}</p> : null}
       </div>
     </form>
   );
