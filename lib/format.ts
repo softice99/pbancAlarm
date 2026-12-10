@@ -49,16 +49,6 @@ export function todayRange(now = new Date()): { bgn: string; end: string } {
   };
 }
 
-/** 한국시간 자정부터 분 단위 칸. 5분이면 17:05, 17:10에 맞춰 다음 칸까지 남은 ms. */
-export function delayToNextSlot(pollMinutes: number, now = new Date()): number {
-  const step = Math.max(1, Math.round(pollMinutes)) * 60_000;
-  const p = kstParts(now);
-  const startOfDay = Date.parse(`${p.year}-${p.month}-${p.day}T00:00:00+09:00`);
-  if (!Number.isFinite(startOfDay)) return step;
-  const rem = (now.getTime() - startOfDay) % step;
-  return rem === 0 ? step : step - rem;
-}
-
 export function defaultRange(): { bgn: string; end: string } {
   return todayRange();
 }

@@ -15,13 +15,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const saved = await readSettings();
-  const mail = await readMail();
   scheduleAlarm();
   return Response.json(
     {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
-      mailAddresses: mail.addresses,
     },
     { headers: { "cache-control": "private, no-store" } },
   );
@@ -55,6 +53,19 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "비밀번호가 올바르지 않습니다." },
       { status: 403, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
+  if (!("filters" in record) && !("mailAddresses" in record)) {
+    const saved = await readSettings();
+    const mail = await readMail();
+    return Response.json(
+      {
+        filters: saved?.filters ?? null,
+        savedAt: saved?.savedAt ?? null,
+        mailAddresses: mail.addresses,
+      },
+      { headers: { "cache-control": "private, no-store" } },
     );
   }
 

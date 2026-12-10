@@ -30,9 +30,6 @@ export const REGION_OPTIONS = [
   { code: "50", label: "제주" },
 ] as const;
 
-export const POLL_MINUTES_MIN = 1;
-export const POLL_MINUTES_MAX = 120;
-
 export type Filters = {
   bsnsDivs: BsnsDiv[];
   bidNtceNm: string;
@@ -51,7 +48,7 @@ export type Filters = {
   bidMethdNm: string;
   cntrctCnclsMthdNm: string;
   autoPoll: boolean;
-  pollMinutes: number;
+  pollCron: string;
 };
 
 export type Notice = {

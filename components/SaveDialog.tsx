@@ -1,0 +1,154 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+type Step = "password" | "form";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onUnlock: (password: string) => Promise<{ error?: string; mailAddresses?: string[] }>;
+  onSave: (password: string, mailAddresses: string) => Promise<{ error?: string }>;
+  saving: boolean;
+};
+
+export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
+  const [step, setStep] = useState<Step>("password");
+  const [password, setPassword] = useState("");
+  const [mailAddresses, setMailAddresses] = useState("");
+  const [message, setMessage] = useState("");
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const mailRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setStep("password");
+    setPassword("");
+    setMailAddresses("");
+    setMessage("");
+    setOk(false);
+    const t = window.setTimeout(() => passwordRef.current?.focus(), 50);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const unlock = async () => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await onUnlock(password);
+      if (result.error) {
+        setOk(false);
+        setMessage(result.error);
+        return;
+      }
+      setMailAddresses((result.mailAddresses ?? []).join("\n"));
+      setStep("form");
+      setMessage("");
+      window.setTimeout(() => mailRef.current?.focus(), 50);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await onSave(password, mailAddresses);
+      if (result.error) {
+        setOk(false);
+        setMessage(result.error);
+        return;
+      }
+      setOk(true);
+      setMessage("조건, 조회 주기, 메일 주소를 파일에 저장했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="save-dialog-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {step === "password" ? (
+          <>
+            <h2 id="save-dialog-title">조건 저장</h2>
+            <p className="hint">관리자 비밀번호를 입력해야 저장 화면을 열 수 있습니다.</p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void unlock();
+              }}
+            >
+              <div className="field">
+                <label htmlFor="unlockPassword">관리자 비밀번호</label>
+                <input
+                  ref={passwordRef}
+                  id="unlockPassword"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              {message ? <p className="hint err">{message}</p> : null}
+              <div className="actions">
+                <button className="primary" type="submit" disabled={busy || !password}>
+                  {busy ? "확인 중…" : "확인"}
+                </button>
+                <button className="ghost" type="button" onClick={onClose}>
+                  닫기
+                </button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <>
+            <h2 id="save-dialog-title">조건 저장</h2>
+            <p className="hint">지금 조회 조건과 crontab 주기를 파일에 저장합니다. 알림 메일을 넣고 조회할 수 있습니다.</p>
+            <div className="field">
+              <label htmlFor="mailAddresses">알림 메일 주소</label>
+              <textarea
+                ref={mailRef}
+                id="mailAddresses"
+                rows={4}
+                value={mailAddresses}
+                onChange={(e) => setMailAddresses(e.target.value)}
+                placeholder="one@example.com"
+              />
+            </div>
+            <p className="hint">줄 또는 쉼표로 구분해 최대 20개. SMTP가 서버에 있어야 메일이 나갑니다.</p>
+            {message ? <p className={ok ? "hint ok" : "hint err"}>{message}</p> : null}
+            <div className="actions">
+              <button className="primary" type="button" disabled={busy || saving} onClick={() => void save()}>
+                {busy || saving ? "저장 중…" : "저장"}
+              </button>
+              <button className="ghost" type="button" onClick={onClose}>
+                닫기
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
-import { delayToNextSlot, formatDt, formatWon, todayRange } from "./format";
+import { delayToNextCron } from "./cron";
+import { formatDt, formatWon, todayRange } from "./format";
 import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
@@ -114,12 +115,13 @@ export function scheduleAlarm() {
       g.__pbancAlarmTimer = undefined;
     }
     if (!saved?.filters.autoPoll || !mail.addresses.length) return;
-    const minutes = saved.filters.pollMinutes;
     const arm = () => {
+      const next = delayToNextCron(saved.filters.pollCron);
+      if (next == null) return;
       g.__pbancAlarmTimer = setTimeout(() => {
         void runSavedAlarm();
         arm();
-      }, delayToNextSlot(minutes));
+      }, next);
     };
     arm();
   })();

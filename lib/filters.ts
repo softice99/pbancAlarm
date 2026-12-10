@@ -1,5 +1,6 @@
-import { BSNS_DIVS, POLL_MINUTES_MAX, POLL_MINUTES_MIN, type BsnsDiv, type Filters } from "./types";
+import { DEFAULT_CRON, minutesToCron, normalizeCron } from "./cron";
 import { defaultRange } from "./format";
+import { BSNS_DIVS, type BsnsDiv, type Filters } from "./types";
 
 const SEEN_KEY = "pbancAlarm.seen.v1";
 
@@ -25,7 +26,7 @@ export function defaultFilters(): Filters {
     bidMethdNm: "",
     cntrctCnclsMthdNm: "",
     autoPoll: true,
-    pollMinutes: 5,
+    pollCron: DEFAULT_CRON,
   };
 }
 
@@ -40,7 +41,11 @@ export function normalizeFilters(raw: unknown): Filters {
   const bsnsDivs = Array.isArray(parsed.bsnsDivs)
     ? parsed.bsnsDivs.filter((id): id is BsnsDiv => VALID_DIV.has(id as BsnsDiv))
     : base.bsnsDivs;
-  const poll = Number(parsed.pollMinutes);
+  const legacyMinutes = Number((parsed as { pollMinutes?: unknown }).pollMinutes);
+  const pollCron =
+    normalizeCron(asString(parsed.pollCron)) ||
+    (Number.isFinite(legacyMinutes) ? minutesToCron(legacyMinutes) : null) ||
+    DEFAULT_CRON;
   return {
     ...base,
     bsnsDivs: bsnsDivs.length ? bsnsDivs : base.bsnsDivs,
@@ -58,9 +63,7 @@ export function normalizeFilters(raw: unknown): Filters {
     bidMethdNm: asString(parsed.bidMethdNm),
     cntrctCnclsMthdNm: asString(parsed.cntrctCnclsMthdNm),
     autoPoll: parsed.autoPoll !== false,
-    pollMinutes: Number.isFinite(poll)
-      ? Math.min(POLL_MINUTES_MAX, Math.max(POLL_MINUTES_MIN, Math.round(poll)))
-      : 5,
+    pollCron,
     bidClseExcpYn: parsed.bidClseExcpYn !== false,
     excludeCancel: parsed.excludeCancel !== false,
   };

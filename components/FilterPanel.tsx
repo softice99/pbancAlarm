@@ -1,8 +1,6 @@
-import { useState } from "react";
+import { normalizeCron } from "@/lib/cron";
 import {
   BSNS_DIVS,
-  POLL_MINUTES_MAX,
-  POLL_MINUTES_MIN,
   REGION_OPTIONS,
   type BsnsDiv,
   type Filters,
@@ -13,13 +11,8 @@ type Props = {
   onChange: (next: Filters) => void;
   onSubmit: () => void;
   onReset: () => void;
-  onSave: (password: string) => void;
-  mailAddresses: string;
-  onMailAddressesChange: (value: string) => void;
+  onOpenSave: () => void;
   loading: boolean;
-  saving: boolean;
-  saveMessage: string;
-  saveOk: boolean;
 };
 
 export function FilterPanel({
@@ -27,13 +20,8 @@ export function FilterPanel({
   onChange,
   onSubmit,
   onReset,
-  onSave,
-  mailAddresses,
-  onMailAddressesChange,
+  onOpenSave,
   loading,
-  saving,
-  saveMessage,
-  saveOk,
 }: Props) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     onChange({ ...filters, [key]: value });
@@ -46,8 +34,6 @@ export function FilterPanel({
       : [...filters.bsnsDivs, id];
     set("bsnsDivs", bsnsDivs.length ? bsnsDivs : [id]);
   };
-  const [password, setPassword] = useState("");
-
   return (
     <form
       className="panel"
@@ -237,22 +223,17 @@ export function FilterPanel({
         자동 조회
       </label>
       <div className="field">
-        <label htmlFor="pollMinutes">자동 조회 간격(분)</label>
+        <label htmlFor="pollCron">조회 주기 (crontab)</label>
         <input
-          id="pollMinutes"
-          type="number"
-          min={POLL_MINUTES_MIN}
-          max={POLL_MINUTES_MAX}
-          value={filters.pollMinutes}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            if (!Number.isFinite(n)) return;
-            set("pollMinutes", Math.min(POLL_MINUTES_MAX, Math.max(POLL_MINUTES_MIN, Math.round(n))));
-          }}
+          id="pollCron"
+          value={filters.pollCron}
+          onChange={(e) => set("pollCron", e.target.value)}
+          placeholder="*/5 * * * *"
+          spellCheck={false}
         />
       </div>
-      <p className="hint">
-        {POLL_MINUTES_MIN}~{POLL_MINUTES_MAX}분. 5분이면 17:05, 17:10처럼 시계 칸에 맞춰 조회합니다.
+      <p className={normalizeCron(filters.pollCron) ? "hint" : "hint err"}>
+        분 시 일 월 요일. 예: */5 * * * * (5분마다), 0 * * * * (매시 정각), 0 9 * * 1-5 (평일 9시)
       </p>
 
       <div className="actions">
@@ -262,39 +243,9 @@ export function FilterPanel({
         <button className="ghost" type="button" onClick={onReset}>
           초기화
         </button>
-      </div>
-
-      <div className="save-box">
-        <div className="field">
-          <label htmlFor="mailAddresses">알림 메일 주소</label>
-          <textarea
-            id="mailAddresses"
-            rows={3}
-            value={mailAddresses}
-            onChange={(e) => onMailAddressesChange(e.target.value)}
-            placeholder="one@example.com"
-          />
-        </div>
-        <p className="hint">줄 또는 쉼표로 구분해 최대 20개. 조건과 함께 파일로 저장됩니다. SMTP가 서버에 있어야 메일이 나갑니다.</p>
-        <div className="field">
-          <label htmlFor="adminPassword">관리자 비밀번호</label>
-          <input
-            id="adminPassword"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <button
-          className="primary"
-          type="button"
-          disabled={saving || !password}
-          onClick={() => onSave(password)}
-        >
-          {saving ? "저장 중…" : "조건 저장"}
+        <button className="ghost" type="button" onClick={onOpenSave}>
+          조건 저장
         </button>
-        {saveMessage ? <p className={saveOk ? "hint ok" : "hint err"}>{saveMessage}</p> : null}
       </div>
     </form>
   );
