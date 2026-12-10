@@ -1,9 +1,17 @@
 import { fetchNotices, parseQuery } from "@/lib/pps";
+import { allowRequest } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (!allowRequest(request)) {
+    return Response.json(
+      { error: "요청이 너무 잦습니다. 잠시 후 다시 조회하세요." },
+      { status: 429, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
   const url = new URL(request.url);
   const parsed = parseQuery(url.searchParams);
   if ("error" in parsed) {
