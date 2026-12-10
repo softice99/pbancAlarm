@@ -317,7 +317,11 @@ input[type="datetime-local"] {
 }
 
 .modal .actions {
+  position: sticky;
+  bottom: 0;
   margin-top: 16px;
+  padding-top: 10px;
+  background: var(--card);
 }
 
 .schedule {

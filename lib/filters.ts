@@ -1,8 +1,10 @@
 import { DEFAULT_CRON, minutesToCron, normalizeCron } from "./cron";
 import { defaultRange } from "./format";
+import { parseMailAddresses } from "./mail";
 import { BSNS_DIVS, type BsnsDiv, type Filters } from "./types";
 
 const SEEN_KEY = "pbancAlarm.seen.v1";
+const MAIL_KEY = "pbancAlarm.notifyMail.v1";
 
 const VALID_DIV = new Set<BsnsDiv>(BSNS_DIVS.map((d) => d.id));
 
@@ -86,4 +88,23 @@ export function saveSeen(seen: Set<string>) {
   const list = [...seen];
   const trimmed = list.length > 4000 ? list.slice(list.length - 4000) : list;
   localStorage.setItem(SEEN_KEY, JSON.stringify(trimmed));
+}
+
+export function loadNotifyMail(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(MAIL_KEY);
+    if (!raw) return [];
+    try {
+      return parseMailAddresses(JSON.parse(raw) as unknown);
+    } catch {
+      return parseMailAddresses(raw);
+    }
+  } catch {
+    return [];
+  }
+}
+
+export function saveNotifyMail(addresses: unknown) {
+  localStorage.setItem(MAIL_KEY, JSON.stringify(parseMailAddresses(addresses)));
 }

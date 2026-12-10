@@ -1,3 +1,5 @@
+import { mailedSetCookie, readMailedCookie } from "@/lib/mailed-cookie";
+import { parseMailAddresses } from "@/lib/mail";
 import { notifyNewNotices, scheduleAlarm } from "@/lib/notify";
 import { fetchNotices, parseQuery } from "@/lib/pps";
 import { allowRequest } from "@/lib/rate-limit";
@@ -22,11 +24,19 @@ export async function GET(request: Request) {
   try {
     const data = await fetchNotices(parsed);
     scheduleAlarm();
-    const mail = await notifyNewNotices(data.items, data.sample);
+    const extraAddresses = parseMailAddresses(request.headers.get("x-pbanc-mail") ?? "");
+    const mailed = readMailedCookie(request);
+    const mail = await notifyNewNotices(data.items, data.sample, {
+      addresses: extraAddresses,
+      mailed,
+    });
     return Response.json(
-      { ...data, mail },
+      { ...data, mail: { sent: mail.sent, ok: mail.ok, message: mail.message } },
       {
-        headers: { "cache-control": "private, no-store" },
+        headers: {
+          "cache-control": "private, no-store",
+          "set-cookie": mailedSetCookie(mail.mailedKeys),
+        },
       },
     );
   } catch {

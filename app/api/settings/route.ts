@@ -1,7 +1,9 @@
 import { normalizeFilters } from "@/lib/filters";
 import { parseMailAddresses } from "@/lib/mail";
 import { readMail, writeMail } from "@/lib/mail-store";
-import { isSmtpConfigured, scheduleAlarm } from "@/lib/notify";
+import { mailedClearCookie } from "@/lib/mailed-cookie";
+import { isMailConfigured, scheduleAlarm, sendTestMail } from "@/lib/notify";
+import { writeSeenKeys } from "@/lib/seen-store";
 import { allowRequest } from "@/lib/rate-limit";
 import {
   adminPasswordConfigured,
@@ -22,7 +24,7 @@ export async function GET() {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
       mailSaved: mail.addresses.length > 0,
-      smtpReady: isSmtpConfigured(),
+      smtpReady: isMailConfigured(),
     },
     { headers: { "cache-control": "private, no-store" } },
   );
@@ -59,6 +61,21 @@ export async function POST(request: Request) {
     );
   }
 
+  if (record.testMail === true) {
+    const testRaw =
+      typeof record.mailAddresses === "string"
+        ? record.mailAddresses
+        : Array.isArray(record.mailAddresses)
+          ? record.mailAddresses.join("\n")
+          : "";
+    const testAddresses = parseMailAddresses(testRaw);
+    const result = await sendTestMail(testAddresses);
+    return Response.json(result, {
+      status: result.ok ? 200 : 400,
+      headers: { "cache-control": "private, no-store" },
+    });
+  }
+
   if (!("filters" in record) && !("mailAddresses" in record)) {
     const saved = await readSettings();
     const mail = await readMail();
@@ -90,6 +107,7 @@ export async function POST(request: Request) {
   try {
     const saved = await writeSettings(filters);
     const mail = await writeMail(mailAddresses);
+    await writeSeenKeys(new Set());
     scheduleAlarm();
     return Response.json(
       {
@@ -97,7 +115,12 @@ export async function POST(request: Request) {
         savedAt: saved.savedAt,
         mailAddresses: mail.addresses,
       },
-      { headers: { "cache-control": "private, no-store" } },
+      {
+        headers: {
+          "cache-control": "private, no-store",
+          "set-cookie": mailedClearCookie(),
+        },
+      },
     );
   } catch {
     return Response.json(

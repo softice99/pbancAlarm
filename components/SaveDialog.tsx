@@ -20,10 +20,11 @@ type Props = {
     mailAddresses: string,
     schedule: { autoPoll: boolean; pollCron: string },
   ) => Promise<{ error?: string }>;
+  onTestMail: (password: string, mailAddresses: string) => Promise<{ error?: string; ok?: boolean; message?: string }>;
   saving: boolean;
 };
 
-export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
+export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving }: Props) {
   const [step, setStep] = useState<Step>("password");
   const [password, setPassword] = useState("");
   const [mailAddresses, setMailAddresses] = useState("");
@@ -72,6 +73,18 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
       }
       setStep("form");
       setMessage("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const testMail = async () => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await onTestMail(password, mailAddresses);
+      setOk(Boolean(result.ok));
+      setMessage(result.message || result.error || "");
     } finally {
       setBusy(false);
     }
@@ -153,11 +166,14 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
                 placeholder="one@example.com"
               />
             </div>
-            <p className="hint">줄 또는 쉼표로 구분해 최대 20개. 저장한 주소로, 실제 나라장터 조회에서 새로 나온 공고만 메일이 나갑니다.</p>
+            <p className="hint">줄 또는 쉼표로 구분해 최대 20개. 시험 메일로 수신을 확인한 뒤 저장하세요. 실제 나라장터 조회에서 새로 나온 공고만 알림이 갑니다.</p>
             {message ? <p className={ok ? "hint ok" : "hint err"}>{message}</p> : null}
             <div className="actions">
               <button className="primary" type="button" disabled={busy || saving} onClick={() => void save()}>
                 {busy || saving ? "저장 중…" : "저장"}
+              </button>
+              <button className="ghost" type="button" disabled={busy || !mailAddresses.trim()} onClick={() => void testMail()}>
+                시험 메일
               </button>
               <button className="ghost" type="button" onClick={onClose}>
                 닫기
