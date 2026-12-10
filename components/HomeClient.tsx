@@ -5,8 +5,9 @@ import { FilterPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
 import { SaveDialog } from "@/components/SaveDialog";
 import { delayToNextCron } from "@/lib/cron";
-import { defaultFilters, loadSeen, saveSeen } from "@/lib/filters";
+import { defaultFilters, loadSeen, normalizeFilters, saveSeen } from "@/lib/filters";
 import { formatStamp, rangeDays, todayRange } from "@/lib/format";
+import { describeCron } from "@/lib/schedule";
 import type { Filters, NoticesResponse } from "@/lib/types";
 
 export function HomeClient() {
@@ -31,7 +32,7 @@ export function HomeClient() {
         const json = (await res.json()) as { filters?: Filters | null };
         const range = todayRange();
         if (json.filters) {
-          const next = { ...json.filters, bgn: range.bgn, end: range.end };
+          const next = { ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end };
           setFilters(next);
           filtersRef.current = next;
         } else {
@@ -153,11 +154,11 @@ export function HomeClient() {
           ) : data ? (
             <>
               마지막 조회 <strong>{formatStamp(data.fetchedAt)}</strong>
-              {filters.autoPoll ? ` · ${filters.pollCron}` : " · 자동 조회 끔"}
             </>
           ) : (
             "아직 조회 전"
           )}
+          {hydrated ? ` · ${describeCron(filters.pollCron, filters.autoPoll)}` : null}
         </p>
       </header>
 
@@ -202,26 +203,39 @@ export function HomeClient() {
             const json = (await res.json()) as {
               error?: string;
               mailAddresses?: string[];
+              filters?: Filters | null;
             };
             if (!res.ok) return { error: json.error || "비밀번호가 올바르지 않습니다." };
-            return { mailAddresses: json.mailAddresses ?? [] };
+            return {
+              mailAddresses: json.mailAddresses ?? [],
+              filters: json.filters ? normalizeFilters(json.filters) : null,
+            };
           } catch {
             return { error: "서버에 연결하지 못했습니다." };
           }
         }}
-        onSave={async (password, mailAddresses) => {
+        onSave={async (password, mailAddresses, schedule) => {
           setSaving(true);
+          const next = {
+            ...filters,
+            autoPoll: schedule.autoPoll,
+            pollCron: schedule.pollCron,
+          };
           try {
             const res = await fetch("/api/settings", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ password, filters, mailAddresses }),
+              body: JSON.stringify({ password, filters: next, mailAddresses }),
             });
             const json = (await res.json()) as { error?: string; filters?: Filters };
             if (!res.ok) return { error: json.error || "저장에 실패했습니다." };
             if (json.filters) {
-              setFilters(json.filters);
-              filtersRef.current = json.filters;
+              const saved = normalizeFilters(json.filters);
+              setFilters(saved);
+              filtersRef.current = saved;
+            } else {
+              setFilters(next);
+              filtersRef.current = next;
             }
             return {};
           } catch {

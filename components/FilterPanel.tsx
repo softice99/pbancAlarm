@@ -1,4 +1,3 @@
-import { normalizeCron } from "@/lib/cron";
 import {
   BSNS_DIVS,
   REGION_OPTIONS,
@@ -214,27 +213,6 @@ export function FilterPanel({
         />
         취소 공고 제외
       </label>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={filters.autoPoll}
-          onChange={(e) => set("autoPoll", e.target.checked)}
-        />
-        자동 조회
-      </label>
-      <div className="field">
-        <label htmlFor="pollCron">조회 주기 (crontab)</label>
-        <input
-          id="pollCron"
-          value={filters.pollCron}
-          onChange={(e) => set("pollCron", e.target.value)}
-          placeholder="*/5 * * * *"
-          spellCheck={false}
-        />
-      </div>
-      <p className={normalizeCron(filters.pollCron) ? "hint" : "hint err"}>
-        분 시 일 월 요일. 예: */5 * * * * (5분마다), 0 * * * * (매시 정각), 0 9 * * 1-5 (평일 9시)
-      </p>
 
       <div className="actions">
         <button className="primary" type="submit" disabled={loading}>

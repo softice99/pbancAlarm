@@ -1,14 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ScheduleFields } from "@/components/ScheduleFields";
+import { cronToForm, defaultSchedule, formToCron, type ScheduleForm } from "@/lib/schedule";
+import type { Filters } from "@/lib/types";
 
 type Step = "password" | "form";
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  onUnlock: (password: string) => Promise<{ error?: string; mailAddresses?: string[] }>;
-  onSave: (password: string, mailAddresses: string) => Promise<{ error?: string }>;
+  onUnlock: (password: string) => Promise<{
+    error?: string;
+    mailAddresses?: string[];
+    filters?: Filters | null;
+  }>;
+  onSave: (
+    password: string,
+    mailAddresses: string,
+    schedule: { autoPoll: boolean; pollCron: string },
+  ) => Promise<{ error?: string }>;
   saving: boolean;
 };
 
@@ -16,17 +27,18 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
   const [step, setStep] = useState<Step>("password");
   const [password, setPassword] = useState("");
   const [mailAddresses, setMailAddresses] = useState("");
+  const [schedule, setSchedule] = useState<ScheduleForm>(defaultSchedule);
   const [message, setMessage] = useState("");
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const mailRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setStep("password");
     setPassword("");
     setMailAddresses("");
+    setSchedule(defaultSchedule());
     setMessage("");
     setOk(false);
     const t = window.setTimeout(() => passwordRef.current?.focus(), 50);
@@ -55,9 +67,11 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
         return;
       }
       setMailAddresses((result.mailAddresses ?? []).join("\n"));
+      if (result.filters) {
+        setSchedule(cronToForm(result.filters.pollCron, result.filters.autoPoll));
+      }
       setStep("form");
       setMessage("");
-      window.setTimeout(() => mailRef.current?.focus(), 50);
     } finally {
       setBusy(false);
     }
@@ -67,7 +81,10 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
     setBusy(true);
     setMessage("");
     try {
-      const result = await onSave(password, mailAddresses);
+      const result = await onSave(password, mailAddresses, {
+        autoPoll: schedule.autoPoll,
+        pollCron: formToCron(schedule),
+      });
       if (result.error) {
         setOk(false);
         setMessage(result.error);
@@ -83,7 +100,7 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
-        className="modal"
+        className="modal modal-wide"
         role="dialog"
         aria-modal="true"
         aria-labelledby="save-dialog-title"
@@ -124,13 +141,13 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
         ) : (
           <>
             <h2 id="save-dialog-title">조건 저장</h2>
-            <p className="hint">지금 조회 조건과 crontab 주기를 파일에 저장합니다. 알림 메일을 넣고 조회할 수 있습니다.</p>
+            <p className="hint">파일에 저장된 조회 주기와 알림 메일을 확인하고 고칠 수 있습니다. 저장하면 조회 조건과 함께 남습니다.</p>
+            <ScheduleFields value={schedule} onChange={setSchedule} />
             <div className="field">
               <label htmlFor="mailAddresses">알림 메일 주소</label>
               <textarea
-                ref={mailRef}
                 id="mailAddresses"
-                rows={4}
+                rows={3}
                 value={mailAddresses}
                 onChange={(e) => setMailAddresses(e.target.value)}
                 placeholder="one@example.com"
