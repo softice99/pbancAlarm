@@ -9,3 +9,4 @@ out
 *.log
 .vercel
 data/settings.json
+*.tsbuildinfo
