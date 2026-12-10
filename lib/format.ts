@@ -38,13 +38,25 @@ export function inputToApi(value: string): string {
   return value.replace(/[-:T]/g, "").slice(0, 12);
 }
 
-/** 한국시간 기준 오늘 0시 ~ 23:59 (나라장터는 분 단위). */
+/** 한국시간 기준 오늘 0시 ~ 다음날 0시. */
 export function todayRange(now = new Date()): { bgn: string; end: string } {
   const p = kstParts(now);
+  const start = Date.parse(`${p.year}-${p.month}-${p.day}T00:00:00+09:00`);
+  const next = kstParts(new Date(start + 24 * 60 * 60 * 1000));
   return {
     bgn: `${p.year}-${p.month}-${p.day}T00:00`,
-    end: `${p.year}-${p.month}-${p.day}T23:59`,
+    end: `${next.year}-${next.month}-${next.day}T00:00`,
   };
+}
+
+/** 한국시간 자정부터 분 단위 칸. 5분이면 17:05, 17:10에 맞춰 다음 칸까지 남은 ms. */
+export function delayToNextSlot(pollMinutes: number, now = new Date()): number {
+  const step = Math.max(1, Math.round(pollMinutes)) * 60_000;
+  const p = kstParts(now);
+  const startOfDay = Date.parse(`${p.year}-${p.month}-${p.day}T00:00:00+09:00`);
+  if (!Number.isFinite(startOfDay)) return step;
+  const rem = (now.getTime() - startOfDay) % step;
+  return rem === 0 ? step : step - rem;
 }
 
 export function defaultRange(): { bgn: string; end: string } {

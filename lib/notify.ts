@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { formatDt, formatWon, todayRange } from "./format";
+import { delayToNextSlot, formatDt, formatWon, todayRange } from "./format";
 import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
@@ -7,7 +7,7 @@ import { readSettings } from "./settings-store";
 import type { Notice } from "./types";
 
 type AlarmGlobal = typeof globalThis & {
-  __pbancAlarmTimer?: ReturnType<typeof setInterval>;
+  __pbancAlarmTimer?: ReturnType<typeof setTimeout>;
   __pbancAlarmBusy?: boolean;
   __pbancMailBusy?: boolean;
 };
@@ -110,13 +110,17 @@ export function scheduleAlarm() {
     const saved = await readSettings();
     const mail = await readMail();
     if (g.__pbancAlarmTimer) {
-      clearInterval(g.__pbancAlarmTimer);
+      clearTimeout(g.__pbancAlarmTimer);
       g.__pbancAlarmTimer = undefined;
     }
     if (!saved?.filters.autoPoll || !mail.addresses.length) return;
-    const ms = Math.max(1, saved.filters.pollMinutes) * 60_000;
-    g.__pbancAlarmTimer = setInterval(() => {
-      void runSavedAlarm();
-    }, ms);
+    const minutes = saved.filters.pollMinutes;
+    const arm = () => {
+      g.__pbancAlarmTimer = setTimeout(() => {
+        void runSavedAlarm();
+        arm();
+      }, delayToNextSlot(minutes));
+    };
+    arm();
   })();
 }

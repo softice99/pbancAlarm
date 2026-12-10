@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FilterPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
 import { defaultFilters, loadSeen, saveSeen } from "@/lib/filters";
-import { formatStamp, rangeDays, todayRange } from "@/lib/format";
+import { delayToNextSlot, formatStamp, rangeDays, todayRange } from "@/lib/format";
 import type { Filters, NoticesResponse } from "@/lib/types";
 
 export function HomeClient() {
@@ -132,11 +132,15 @@ export function HomeClient() {
 
   useEffect(() => {
     if (!hydrated || !filters.autoPoll) return;
-    const ms = Math.max(1, filters.pollMinutes) * 60_000;
-    const id = window.setInterval(() => {
-      void runFetch(filtersRef.current, true);
-    }, ms);
-    return () => window.clearInterval(id);
+    let timeout = 0;
+    const arm = () => {
+      timeout = window.setTimeout(() => {
+        void runFetch(filtersRef.current, true);
+        arm();
+      }, delayToNextSlot(filters.pollMinutes));
+    };
+    arm();
+    return () => window.clearTimeout(timeout);
   }, [hydrated, filters.autoPoll, filters.pollMinutes, runFetch]);
 
   return (
@@ -153,7 +157,7 @@ export function HomeClient() {
           ) : data ? (
             <>
               마지막 조회 <strong>{formatStamp(data.fetchedAt)}</strong>
-              {filters.autoPoll ? ` · ${filters.pollMinutes}분마다` : " · 자동 조회 끔"}
+              {filters.autoPoll ? ` · ${filters.pollMinutes}분 단위` : " · 자동 조회 끔"}
             </>
           ) : (
             "아직 조회 전"
