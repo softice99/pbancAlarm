@@ -7,11 +7,20 @@ import { SaveDialog } from "@/components/SaveDialog";
 import { delayToNextCron } from "@/lib/cron";
 import { defaultFilters, loadSeen, normalizeFilters, saveSeen } from "@/lib/filters";
 import { formatStamp, rangeDays, todayRange } from "@/lib/format";
+import { parseMailAddresses } from "@/lib/mail";
 import { describeCron } from "@/lib/schedule";
-import type { Filters, NoticesResponse, SmtpPreview } from "@/lib/types";
+import type { BatchStatus, Filters, NoticesResponse, SmtpPreview } from "@/lib/types";
 
-export function HomeClient() {
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
+type Props = {
+  initialFilters?: Filters | null;
+  initialMail?: string[];
+};
+
+export function HomeClient({ initialFilters = null, initialMail = [] }: Props) {
+  const [filters, setFilters] = useState<Filters>(() =>
+    initialFilters ? { ...initialFilters, ...todayRange() } : defaultFilters(),
+  );
+  const [savedMails, setSavedMails] = useState<string[]>(initialMail);
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<NoticesResponse | null>(null);
@@ -20,8 +29,11 @@ export function HomeClient() {
   const [newCount, setNewCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  const [mailHint, setMailHint] = useState("");
-  const [mailOk, setMailOk] = useState(false);
+  const [mailHint, setMailHint] = useState(
+    initialMail.length ? `알림 메일 ${initialMail.length}곳을 파일에서 읽었습니다.` : "",
+  );
+  const [mailOk, setMailOk] = useState(initialMail.length > 0);
+  const [batch, setBatch] = useState<BatchStatus | null>(null);
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
@@ -33,16 +45,24 @@ export function HomeClient() {
         const res = await fetch("/api/settings", { cache: "no-store" });
         const json = (await res.json()) as {
           filters?: Filters | null;
+          mailAddresses?: string[];
           mailSaved?: boolean;
           smtpReady?: boolean;
+          batch?: BatchStatus;
         };
         const range = todayRange();
+        if (json.batch) setBatch(json.batch);
+        const mails = json.mailAddresses ?? [];
+        setSavedMails(mails);
         if (json.smtpReady === false) {
           setMailHint("서버에 SMTP가 없어 메일을 보내지 않습니다.");
           setMailOk(false);
-        } else if (json.mailSaved === false) {
+        } else if (!mails.length) {
           setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
           setMailOk(false);
+        } else {
+          setMailHint(`알림 메일 ${mails.length}곳을 파일에서 읽었습니다.`);
+          setMailOk(true);
         }
         if (json.filters) {
           const next = { ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end };
@@ -67,7 +87,7 @@ export function HomeClient() {
     filtersRef.current = filters;
   }, [filters]);
 
-  const runFetch = useCallback(async (next: Filters, rollToday: boolean) => {
+  const runFetch = useCallback(async (next: Filters, rollToday: boolean, opts?: { notify?: boolean }) => {
     const used = rollToday ? { ...next, ...todayRange() } : next;
     if (rollToday) setFilters(used);
     const days = rangeDays(used.bgn, used.end);
@@ -101,6 +121,7 @@ export function HomeClient() {
     params.set("excludeCancel", used.excludeCancel ? "Y" : "N");
     if (used.bidMethdNm) params.set("bidMethdNm", used.bidMethdNm);
     if (used.cntrctCnclsMthdNm) params.set("cntrctCnclsMthdNm", used.cntrctCnclsMthdNm);
+    if (opts?.notify === false) params.set("mail", "0");
 
     setLoading(true);
     setError("");
@@ -113,7 +134,7 @@ export function HomeClient() {
         setError(json.error || "조회에 실패했습니다.");
         return;
       }
-      if (json.mail?.message) {
+      if (opts?.notify !== false && json.mail?.message) {
         setMailHint(json.mail.message);
         setMailOk(Boolean(json.mail.ok));
       }
@@ -151,7 +172,7 @@ export function HomeClient() {
       const wait = delayToNextCron(filtersRef.current.pollCron);
       if (wait == null) return;
       timeout = window.setTimeout(() => {
-        void runFetch(filtersRef.current, true);
+        void runFetch(filtersRef.current, true, { notify: false });
         arm();
       }, wait);
     };
@@ -165,7 +186,7 @@ export function HomeClient() {
         <div>
           <p className="kicker">조달청 나라장터</p>
           <h1>입찰공고 조회</h1>
-          <p className="lede">저장한 조건으로 공고를 주기적으로 불러옵니다.</p>
+          <p className="lede">저장한 조건으로 공고를 조회합니다. 화면을 꺼도 서버가 같은 주기로 조회해 메일을 보냅니다.</p>
         </div>
         <p className="status">
           {loading ? (
@@ -178,11 +199,21 @@ export function HomeClient() {
             "아직 조회 전"
           )}
           {hydrated ? ` · ${describeCron(filters.pollCron, filters.autoPoll)}` : null}
+          {filters.autoPoll ? " · 서버 배치" : null}
         </p>
       </header>
 
       {error ? <p className="banner err">{error}</p> : null}
       {mailHint ? <p className={mailOk ? "banner new" : "banner sample"}>{mailHint}</p> : null}
+      {savedMails.length ? (
+        <p className="banner sample">저장된 알림 메일: {savedMails.join(", ")}</p>
+      ) : null}
+      {batch?.lastAt ? (
+        <p className="banner sample">
+          마지막 서버 배치 {formatStamp(batch.lastAt)}
+          {batch.message ? ` · ${batch.message}` : ""}
+        </p>
+      ) : null}
       {newCount > 0 ? <p className="banner new">새 공고 {newCount}건이 올라왔습니다.</p> : null}
 
       <div className="layout">
@@ -213,6 +244,8 @@ export function HomeClient() {
         open={saveOpen}
         onClose={() => setSaveOpen(false)}
         saving={saving}
+        savedFilters={filters}
+        savedMail={savedMails}
         onTestMail={async (password, mailAddresses) => {
           try {
             const res = await fetch("/api/settings", {
@@ -263,10 +296,16 @@ export function HomeClient() {
               headers: { "content-type": "application/json" },
               body: JSON.stringify({ password, filters: next, mailAddresses }),
             });
-            const json = (await res.json()) as { error?: string; filters?: Filters };
+            const json = (await res.json()) as {
+              error?: string;
+              filters?: Filters;
+              mailAddresses?: string[];
+            };
             if (!res.ok) return { error: json.error || "저장에 실패했습니다." };
-            if (mailAddresses.trim()) {
-              setMailHint("알림 메일 주소를 저장했습니다. 조회하면 새 공고를 메일로 보냅니다.");
+            const storedMail = json.mailAddresses ?? parseMailAddresses(mailAddresses);
+            setSavedMails(storedMail);
+            if (storedMail.length) {
+              setMailHint("알림 메일 주소를 저장했습니다. 화면을 꺼도 서버가 주기로 조회해 메일을 보냅니다.");
               setMailOk(true);
             } else {
               setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");

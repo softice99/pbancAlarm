@@ -23,8 +23,11 @@ export async function GET(request: Request) {
   try {
     const data = await fetchNotices(parsed);
     scheduleAlarm();
+    const skipMail = url.searchParams.get("mail") === "0";
     const mailed = readMailedCookie(request);
-    const mail = await notifyNewNotices(data.items, data.sample, { mailed });
+    const mail = skipMail
+      ? { sent: 0, ok: true, message: "", mailedKeys: [...mailed] }
+      : await notifyNewNotices(data.items, data.sample, { mailed });
     return Response.json(
       { ...data, mail: { sent: mail.sent, ok: mail.ok, message: mail.message } },
       {

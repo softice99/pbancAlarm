@@ -2,7 +2,7 @@ import { normalizeFilters } from "@/lib/filters";
 import { parseMailAddresses } from "@/lib/mail";
 import { readMail, writeMail } from "@/lib/mail-store";
 import { mailedClearCookie } from "@/lib/mailed-cookie";
-import { isMailConfigured, scheduleAlarm, sendTestMail, smtpPreview } from "@/lib/notify";
+import { batchStatus, isMailConfigured, scheduleAlarm, sendTestMail, smtpPreview } from "@/lib/notify";
 import { writeSeenKeys } from "@/lib/seen-store";
 import { allowRequest } from "@/lib/rate-limit";
 import {
@@ -23,8 +23,10 @@ export async function GET() {
     {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
+      mailAddresses: mail.addresses,
       mailSaved: mail.addresses.length > 0,
       smtpReady: isMailConfigured(),
+      batch: batchStatus(Boolean(saved?.filters.autoPoll)),
     },
     { headers: { "cache-control": "private, no-store" } },
   );

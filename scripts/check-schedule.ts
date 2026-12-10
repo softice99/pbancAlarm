@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { cronMatchesAt } from "../lib/cron";
 import { cronToForm, describeCron, formToCron } from "../lib/schedule";
 
 const cases: [string, boolean, string][] = [
@@ -19,5 +20,10 @@ for (const cron of ["*/5 * * * *", "*/30 * * * *", "0 * * * *", "5 * * * *", "0 
   const form = cronToForm(cron, true);
   assert.equal(formToCron(form), cron, `roundtrip ${cron}`);
 }
+
+const noonKst = new Date("2026-12-10T12:00:00Z");
+assert.equal(cronMatchesAt("*/5 * * * *", noonKst), true);
+assert.equal(cronMatchesAt("1 * * * *", noonKst), false);
+assert.equal(cronMatchesAt("0 21 * * *", noonKst), true);
 
 console.log("schedule ok");

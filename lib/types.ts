@@ -85,6 +85,12 @@ export type MailNotify = {
   message: string;
 };
 
+export type BatchStatus = {
+  enabled: boolean;
+  lastAt: string | null;
+  message: string;
+};
+
 export type SmtpPreview = {
   host: string;
   port: string;

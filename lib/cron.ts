@@ -154,6 +154,11 @@ function matches(date: Date, cron: CronParts): boolean {
   return dom || dow;
 }
 
+export function cronMatchesAt(expr: string, date = new Date()): boolean {
+  const cron = parseCron(expr);
+  return cron ? matches(date, cron) : false;
+}
+
 export function delayToNextCron(expr: string, now = new Date()): number | null {
   const cron = parseCron(expr);
   if (!cron) return null;

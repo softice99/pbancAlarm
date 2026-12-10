@@ -1,14 +1,18 @@
 import nodemailer from "nodemailer";
-import { delayToNextCron } from "./cron";
+import { cronMatchesAt } from "./cron";
 import { formatDt, formatWon, todayRange } from "./format";
 import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
 import { readSettings } from "./settings-store";
-import type { MailNotify, Notice, SmtpPreview } from "./types";
+import type { BatchStatus, MailNotify, Notice, SmtpPreview } from "./types";
 
 type AlarmGlobal = typeof globalThis & {
-  __pbancAlarmTimer?: ReturnType<typeof setTimeout>;
+  __pbancBatchStarted?: boolean;
+  __pbancBatchTimer?: ReturnType<typeof setInterval>;
+  __pbancLastSlot?: number;
+  __pbancLastRunAt?: string;
+  __pbancLastRunMessage?: string;
   __pbancAlarmBusy?: boolean;
   __pbancMailUntil?: number;
 };
@@ -249,40 +253,63 @@ export async function notifyNewNotices(
   }
 }
 
-export async function runSavedAlarm() {
-  if (g.__pbancAlarmBusy) return;
+export async function runSavedAlarm(): Promise<string> {
+  if (g.__pbancAlarmBusy) return "이전 배치가 아직 실행 중입니다.";
   g.__pbancAlarmBusy = true;
   try {
     const saved = await readSettings();
-    const mail = await readMail();
-    if (!saved || !mail.addresses.length) return;
-    if (!process.env.DATA_GO_KR_SERVICE_KEY?.trim()) return;
+    if (!saved) return "저장된 조회 조건이 없습니다.";
+    if (!saved.filters.autoPoll) return "자동 조회가 꺼져 있습니다.";
+    if (!process.env.DATA_GO_KR_SERVICE_KEY?.trim()) {
+      return "공공데이터포털 키가 없어 배치를 건너뜁니다.";
+    }
     const query = filtersToQuery({ ...saved.filters, ...todayRange() });
-    if ("error" in query) return;
+    if ("error" in query) return query.error;
     const data = await fetchNotices(query);
-    await notifyNewNotices(data.items, data.sample);
+    const mail = await readMail();
+    if (!mail.addresses.length) {
+      return "조회는 했지만 저장된 알림 메일이 없어 보내지 않았습니다.";
+    }
+    const result = await notifyNewNotices(data.items, data.sample);
+    return result.message;
+  } catch {
+    return "배치 조회에 실패했습니다.";
   } finally {
     g.__pbancAlarmBusy = false;
   }
 }
 
+async function tickSavedAlarm() {
+  const saved = await readSettings();
+  if (!saved?.filters.autoPoll) return;
+  if (!cronMatchesAt(saved.filters.pollCron)) return;
+  const slot = Math.floor(Date.now() / 60_000);
+  if (g.__pbancLastSlot === slot) return;
+  g.__pbancLastSlot = slot;
+  g.__pbancLastRunAt = new Date().toISOString();
+  g.__pbancLastRunMessage = await runSavedAlarm();
+}
+
+export function startBatchLoop() {
+  if (g.__pbancBatchStarted) return;
+  g.__pbancBatchStarted = true;
+  const pulse = () => {
+    void tickSavedAlarm().catch(() => {
+      /* 다음 주기에 다시 시도 */
+    });
+  };
+  g.__pbancBatchTimer = setInterval(pulse, 15_000);
+  pulse();
+}
+
 export function scheduleAlarm() {
-  void (async () => {
-    const saved = await readSettings();
-    const mail = await readMail();
-    if (g.__pbancAlarmTimer) {
-      clearTimeout(g.__pbancAlarmTimer);
-      g.__pbancAlarmTimer = undefined;
-    }
-    if (!saved?.filters.autoPoll || !mail.addresses.length) return;
-    const arm = () => {
-      const next = delayToNextCron(saved.filters.pollCron);
-      if (next == null) return;
-      g.__pbancAlarmTimer = setTimeout(() => {
-        void runSavedAlarm();
-        arm();
-      }, next);
-    };
-    arm();
-  })();
+  startBatchLoop();
+}
+
+export function batchStatus(enabled: boolean): BatchStatus {
+  return {
+    enabled,
+    lastAt: g.__pbancLastRunAt ?? null,
+    message: g.__pbancLastRunMessage ?? "",
+  };
 }

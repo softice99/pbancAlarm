@@ -10,6 +10,8 @@ type Step = "password" | "form";
 type Props = {
   open: boolean;
   onClose: () => void;
+  savedFilters?: Filters | null;
+  savedMail?: string[];
   onUnlock: (password: string) => Promise<{
     error?: string;
     mailAddresses?: string[];
@@ -25,7 +27,16 @@ type Props = {
   saving: boolean;
 };
 
-export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving }: Props) {
+export function SaveDialog({
+  open,
+  onClose,
+  onUnlock,
+  onSave,
+  onTestMail,
+  saving,
+  savedFilters = null,
+  savedMail = [],
+}: Props) {
   const [step, setStep] = useState<Step>("password");
   const [password, setPassword] = useState("");
   const [mailAddresses, setMailAddresses] = useState("");
@@ -70,10 +81,12 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, onTestMail, saving
         setMessage(result.error);
         return;
       }
-      setMailAddresses((result.mailAddresses ?? []).join("\n"));
+      const mails = result.mailAddresses?.length ? result.mailAddresses : savedMail;
+      setMailAddresses(mails.join("\n"));
       setSmtp(result.smtp ?? null);
-      if (result.filters) {
-        setSchedule(cronToForm(result.filters.pollCron, result.filters.autoPoll));
+      const loaded = result.filters ?? savedFilters;
+      if (loaded) {
+        setSchedule(cronToForm(loaded.pollCron, loaded.autoPoll));
       }
       setStep("form");
       setMessage("");
