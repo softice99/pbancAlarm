@@ -79,6 +79,12 @@ export type FetchError = {
   message: string;
 };
 
+export type MailNotify = {
+  sent: number;
+  ok: boolean;
+  message: string;
+};
+
 export type NoticesResponse = {
   sample: boolean;
   fetchedAt: string;
@@ -86,4 +92,5 @@ export type NoticesResponse = {
   totalCount: number;
   truncated: boolean;
   errors: FetchError[];
+  mail?: MailNotify;
 };

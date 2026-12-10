@@ -5,15 +5,16 @@ import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
 import { readSettings } from "./settings-store";
-import type { Notice } from "./types";
+import type { MailNotify, Notice } from "./types";
 
 type AlarmGlobal = typeof globalThis & {
   __pbancAlarmTimer?: ReturnType<typeof setTimeout>;
   __pbancAlarmBusy?: boolean;
-  __pbancMailBusy?: boolean;
+  __pbancMailUntil?: number;
 };
 
 const g = globalThis as AlarmGlobal;
+const MAIL_LOCK_MS = 90_000;
 
 function escapeHtml(value: string): string {
   return value
@@ -23,8 +24,17 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function smtpReady(): boolean {
+export function isSmtpConfigured(): boolean {
   return Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_FROM?.trim());
+}
+
+function skip(message: string): MailNotify {
+  return { sent: 0, ok: false, message };
+}
+
+function sanitizeSmtpError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "메일 서버에 연결하지 못했습니다.";
+  return raw.replace(/\b[\w.+-]+@[\w.-]+\b/g, "[주소]").replace(/\s+/g, " ").trim().slice(0, 160);
 }
 
 async function sendMail(notices: Notice[], addresses: string[]) {
@@ -32,28 +42,32 @@ async function sendMail(notices: Notice[], addresses: string[]) {
   const from = process.env.SMTP_FROM?.trim();
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
-  if (!host || !from || !addresses.length) return;
+  if (!host || !from || !addresses.length) {
+    throw new Error("SMTP 설정이 없습니다.");
+  }
 
   const port = Number(process.env.SMTP_PORT) || 587;
   const transport = nodemailer.createTransport({
     host,
     port,
     secure: port === 465,
+    requireTLS: port === 587,
     auth: user && pass ? { user, pass } : undefined,
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 20_000,
   });
 
   const lines = notices.slice(0, 30).map((item) => {
     const title = escapeHtml(item.bidNtceNm || "(제목 없음)");
     const url = item.bidNtceDtlUrl;
-    const link = url
-      ? `<a href="${escapeHtml(url)}">${title}</a>`
-      : title;
+    const link = url ? `<a href="${escapeHtml(url)}">${title}</a>` : title;
     return `<li>${link}<br/>${escapeHtml(item.ntceInsttNm || "—")} · 마감 ${escapeHtml(formatDt(item.bidClseDt))} · ${escapeHtml(formatWon(item.presmptPrce))}</li>`;
   });
 
   await transport.sendMail({
     from,
-    to: addresses.join(", "),
+    to: addresses,
     subject: `[나라장터] 새 입찰공고 ${notices.length}건`,
     text: notices
       .slice(0, 30)
@@ -66,26 +80,39 @@ async function sendMail(notices: Notice[], addresses: string[]) {
   });
 }
 
-export async function notifyNewNotices(items: Notice[], sample: boolean) {
-  if (sample || !items.length || g.__pbancMailBusy) return;
-  g.__pbancMailBusy = true;
+export async function notifyNewNotices(items: Notice[], sample: boolean): Promise<MailNotify> {
+  if (sample) return skip("예시 공고는 메일을 보내지 않습니다.");
+  if (!items.length) return skip("조건에 맞는 공고가 없어 메일을 보내지 않았습니다.");
+  if (g.__pbancMailUntil && g.__pbancMailUntil > Date.now()) {
+    return skip("이전 메일 발송이 아직 끝나지 않았습니다.");
+  }
+
+  g.__pbancMailUntil = Date.now() + MAIL_LOCK_MS;
   try {
     const mail = await readMail();
-    if (!mail.addresses.length || !smtpReady()) return;
+    if (!mail.addresses.length) {
+      return skip("저장된 알림 메일 주소가 없습니다. 조건 저장에서 넣어 주세요.");
+    }
+    if (!isSmtpConfigured()) {
+      return skip("서버에 SMTP가 없어 메일을 보내지 않았습니다.");
+    }
 
     const seen = await readSeenKeys();
     const fresh = items.filter((item) => !seen.has(item.key));
-    if (!fresh.length) return;
+    if (!fresh.length) {
+      return skip("이미 알린 공고라 메일을 다시 보내지 않았습니다.");
+    }
 
     try {
       await sendMail(fresh, mail.addresses);
-    } catch {
-      return;
+    } catch (err) {
+      return skip(`메일을 보내지 못했습니다. ${sanitizeSmtpError(err)}`);
     }
     for (const item of fresh) seen.add(item.key);
     await writeSeenKeys(seen);
+    return { sent: fresh.length, ok: true, message: `새 공고 ${fresh.length}건을 메일로 보냈습니다.` };
   } finally {
-    g.__pbancMailBusy = false;
+    g.__pbancMailUntil = 0;
   }
 }
 

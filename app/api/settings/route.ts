@@ -1,7 +1,7 @@
 import { normalizeFilters } from "@/lib/filters";
 import { parseMailAddresses } from "@/lib/mail";
 import { readMail, writeMail } from "@/lib/mail-store";
-import { scheduleAlarm } from "@/lib/notify";
+import { isSmtpConfigured, scheduleAlarm } from "@/lib/notify";
 import { allowRequest } from "@/lib/rate-limit";
 import {
   adminPasswordConfigured,
@@ -15,11 +15,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const saved = await readSettings();
+  const mail = await readMail();
   scheduleAlarm();
   return Response.json(
     {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
+      mailSaved: mail.addresses.length > 0,
+      smtpReady: isSmtpConfigured(),
     },
     { headers: { "cache-control": "private, no-store" } },
   );

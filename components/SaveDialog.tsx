@@ -153,7 +153,7 @@ export function SaveDialog({ open, onClose, onUnlock, onSave, saving }: Props) {
                 placeholder="one@example.com"
               />
             </div>
-            <p className="hint">줄 또는 쉼표로 구분해 최대 20개. SMTP가 서버에 있어야 메일이 나갑니다.</p>
+            <p className="hint">줄 또는 쉼표로 구분해 최대 20개. 저장한 주소로, 실제 나라장터 조회에서 새로 나온 공고만 메일이 나갑니다.</p>
             {message ? <p className={ok ? "hint ok" : "hint err"}>{message}</p> : null}
             <div className="actions">
               <button className="primary" type="button" disabled={busy || saving} onClick={() => void save()}>

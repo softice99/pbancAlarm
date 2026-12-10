@@ -20,6 +20,8 @@ export function HomeClient() {
   const [newCount, setNewCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [mailHint, setMailHint] = useState("");
+  const [mailOk, setMailOk] = useState(false);
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
@@ -29,8 +31,19 @@ export function HomeClient() {
     void (async () => {
       try {
         const res = await fetch("/api/settings", { cache: "no-store" });
-        const json = (await res.json()) as { filters?: Filters | null };
+        const json = (await res.json()) as {
+          filters?: Filters | null;
+          mailSaved?: boolean;
+          smtpReady?: boolean;
+        };
         const range = todayRange();
+        if (json.smtpReady === false) {
+          setMailHint("서버에 SMTP가 없어 메일을 보내지 않습니다.");
+          setMailOk(false);
+        } else if (json.mailSaved === false) {
+          setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
+          setMailOk(false);
+        }
         if (json.filters) {
           const next = { ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end };
           setFilters(next);
@@ -98,6 +111,10 @@ export function HomeClient() {
         setError(json.error || "조회에 실패했습니다.");
         return;
       }
+      if (json.mail?.message) {
+        setMailHint(json.mail.message);
+        setMailOk(Boolean(json.mail.ok));
+      }
       const incoming = new Set<string>();
       if (primed.current) {
         for (const item of json.items) {
@@ -163,6 +180,7 @@ export function HomeClient() {
       </header>
 
       {error ? <p className="banner err">{error}</p> : null}
+      {mailHint ? <p className={mailOk ? "banner new" : "banner sample"}>{mailHint}</p> : null}
       {newCount > 0 ? <p className="banner new">새 공고 {newCount}건이 올라왔습니다.</p> : null}
 
       <div className="layout">
@@ -229,6 +247,13 @@ export function HomeClient() {
             });
             const json = (await res.json()) as { error?: string; filters?: Filters };
             if (!res.ok) return { error: json.error || "저장에 실패했습니다." };
+            if (mailAddresses.trim()) {
+              setMailHint("알림 메일 주소를 저장했습니다. 조회하면 새 공고를 메일로 보냅니다.");
+              setMailOk(true);
+            } else {
+              setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
+              setMailOk(false);
+            }
             if (json.filters) {
               const saved = normalizeFilters(json.filters);
               setFilters(saved);

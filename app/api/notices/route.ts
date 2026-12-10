@@ -22,10 +22,13 @@ export async function GET(request: Request) {
   try {
     const data = await fetchNotices(parsed);
     scheduleAlarm();
-    void notifyNewNotices(data.items, data.sample);
-    return Response.json(data, {
-      headers: { "cache-control": "private, no-store" },
-    });
+    const mail = await notifyNewNotices(data.items, data.sample);
+    return Response.json(
+      { ...data, mail },
+      {
+        headers: { "cache-control": "private, no-store" },
+      },
+    );
   } catch {
     return Response.json(
       { error: "공고를 가져오지 못했습니다." },
