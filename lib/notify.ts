@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { formatDt, formatWon, toInputValue } from "./format";
+import { formatDt, formatWon, todayRange } from "./format";
 import { readMail } from "./mail-store";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
@@ -96,7 +96,7 @@ export async function runSavedAlarm() {
     const mail = await readMail();
     if (!saved || !mail.addresses.length) return;
     if (!process.env.DATA_GO_KR_SERVICE_KEY?.trim()) return;
-    const query = filtersToQuery({ ...saved.filters, end: toInputValue(new Date()) });
+    const query = filtersToQuery({ ...saved.filters, ...todayRange() });
     if ("error" in query) return;
     const data = await fetchNotices(query);
     await notifyNewNotices(data.items, data.sample);

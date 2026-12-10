@@ -115,7 +115,7 @@ export function FilterPanel({
           />
         </div>
       </div>
-      <p className="hint">한 번에 최대 7일. 시각은 한국시간 기준입니다.</p>
+      <p className="hint">자동 조회마다 오늘 0시부터 23:59까지로 맞춥니다. 시각은 한국시간입니다.</p>
 
       <div className="field">
         <label htmlFor="ntceInsttNm">공고기관</label>
@@ -252,7 +252,7 @@ export function FilterPanel({
         />
       </div>
       <p className="hint">
-        {POLL_MINUTES_MIN}~{POLL_MINUTES_MAX}분. 저장하면 서버 파일에 남고 다음 접속부터 이 주기로 조회합니다.
+        {POLL_MINUTES_MIN}~{POLL_MINUTES_MAX}분. 저장하면 서버 파일에 남고, 이 주기마다 오늘 0시~23:59로 다시 조회합니다.
       </p>
 
       <div className="actions">

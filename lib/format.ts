@@ -38,10 +38,17 @@ export function inputToApi(value: string): string {
   return value.replace(/[-:T]/g, "").slice(0, 12);
 }
 
+/** 한국시간 기준 오늘 0시 ~ 23:59 (나라장터는 분 단위). */
+export function todayRange(now = new Date()): { bgn: string; end: string } {
+  const p = kstParts(now);
+  return {
+    bgn: `${p.year}-${p.month}-${p.day}T00:00`,
+    end: `${p.year}-${p.month}-${p.day}T23:59`,
+  };
+}
+
 export function defaultRange(): { bgn: string; end: string } {
-  const end = new Date();
-  const bgn = new Date(end.getTime() - 3 * 24 * 60 * 60 * 1000);
-  return { bgn: toInputValue(bgn), end: toInputValue(end) };
+  return todayRange();
 }
 
 export function parseApiDt(value: string): number | null {

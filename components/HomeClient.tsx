@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FilterPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
 import { defaultFilters, loadSeen, saveSeen } from "@/lib/filters";
-import { formatStamp, rangeDays, toInputValue } from "@/lib/format";
+import { formatStamp, rangeDays, todayRange } from "@/lib/format";
 import type { Filters, NoticesResponse } from "@/lib/types";
 
 export function HomeClient() {
@@ -32,9 +32,17 @@ export function HomeClient() {
           filters?: Filters | null;
           mailAddresses?: string[];
         };
+        const range = todayRange();
         if (json.filters) {
-          setFilters(json.filters);
-          filtersRef.current = json.filters;
+          const next = { ...json.filters, bgn: range.bgn, end: range.end };
+          setFilters(next);
+          filtersRef.current = next;
+        } else {
+          setFilters((prev) => {
+            const next = { ...prev, bgn: range.bgn, end: range.end };
+            filtersRef.current = next;
+            return next;
+          });
         }
         if (Array.isArray(json.mailAddresses)) {
           setMailAddresses(json.mailAddresses.join("\n"));
@@ -51,9 +59,9 @@ export function HomeClient() {
     filtersRef.current = filters;
   }, [filters]);
 
-  const runFetch = useCallback(async (next: Filters, bumpEnd: boolean) => {
-    const used = bumpEnd ? { ...next, end: toInputValue(new Date()) } : next;
-    if (bumpEnd) setFilters(used);
+  const runFetch = useCallback(async (next: Filters, rollToday: boolean) => {
+    const used = rollToday ? { ...next, ...todayRange() } : next;
+    if (rollToday) setFilters(used);
     const days = rangeDays(used.bgn, used.end);
     if (days == null) {
       setError("조회 기간을 확인하세요.");
@@ -119,7 +127,7 @@ export function HomeClient() {
 
   useEffect(() => {
     if (!hydrated) return;
-    void runFetch(filtersRef.current, false);
+    void runFetch(filtersRef.current, true);
   }, [hydrated, runFetch]);
 
   useEffect(() => {
