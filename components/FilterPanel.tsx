@@ -1,3 +1,4 @@
+import { normalizeFilters } from "@/lib/filters";
 import {
   BSNS_DIVS,
   REGION_OPTIONS,
@@ -7,12 +8,48 @@ import {
 
 type Props = {
   filters: Filters;
-  onChange: (next: Filters) => void;
+  onChange: (update: (prev: Filters) => Filters) => void;
   onSubmit: () => void;
   onReset: () => void;
   onOpenSave: () => void;
   loading: boolean;
 };
+
+function fieldValue(id: string): string | null {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) return el.value;
+  return null;
+}
+
+function fieldChecked(id: string, fallback: boolean): boolean {
+  const el = document.getElementById(id);
+  return el instanceof HTMLInputElement ? el.checked : fallback;
+}
+
+/** 화면에 보이는 조회 조건을 읽습니다. 한글 입력 중에도 칸에 있는 값이 저장됩니다. */
+export function readFiltersFromPanel(fallback: Filters): Filters {
+  if (typeof document === "undefined") return fallback;
+  const divs = BSNS_DIVS.map((d) => d.id).filter((id) => fieldChecked(`bsns-${id}`, false));
+  return normalizeFilters({
+    ...fallback,
+    bsnsDivs: divs.length ? divs : fallback.bsnsDivs,
+    bidNtceNm: fieldValue("bidNtceNm") ?? fallback.bidNtceNm,
+    inqryDiv: fieldValue("inqryDiv") === "2" ? "2" : "1",
+    bgn: fieldValue("bgn") || fallback.bgn,
+    end: fieldValue("end") || fallback.end,
+    ntceInsttNm: fieldValue("ntceInsttNm") ?? fallback.ntceInsttNm,
+    dminsttNm: fieldValue("dminsttNm") ?? fallback.dminsttNm,
+    presmptPrceBgn: fieldValue("presmptPrceBgn") ?? fallback.presmptPrceBgn,
+    presmptPrceEnd: fieldValue("presmptPrceEnd") ?? fallback.presmptPrceEnd,
+    indstrytyCd: fieldValue("indstrytyCd") ?? fallback.indstrytyCd,
+    indstrytyNm: fieldValue("indstrytyNm") ?? fallback.indstrytyNm,
+    prtcptLmtRgnCd: fieldValue("prtcptLmtRgnCd") ?? fallback.prtcptLmtRgnCd,
+    bidMethdNm: fieldValue("bidMethdNm") ?? fallback.bidMethdNm,
+    cntrctCnclsMthdNm: fieldValue("cntrctCnclsMthdNm") ?? fallback.cntrctCnclsMthdNm,
+    bidClseExcpYn: fieldChecked("bidClseExcpYn", fallback.bidClseExcpYn),
+    excludeCancel: fieldChecked("excludeCancel", fallback.excludeCancel),
+  });
+}
 
 export function FilterPanel({
   filters,
@@ -23,15 +60,15 @@ export function FilterPanel({
   loading,
 }: Props) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => {
-    onChange({ ...filters, [key]: value });
+    onChange((prev) => ({ ...prev, [key]: value }));
   };
 
   const toggleDiv = (id: BsnsDiv) => {
-    const has = filters.bsnsDivs.includes(id);
-    const bsnsDivs = has
-      ? filters.bsnsDivs.filter((d) => d !== id)
-      : [...filters.bsnsDivs, id];
-    set("bsnsDivs", bsnsDivs.length ? bsnsDivs : [id]);
+    onChange((prev) => {
+      const has = prev.bsnsDivs.includes(id);
+      const bsnsDivs = has ? prev.bsnsDivs.filter((d) => d !== id) : [...prev.bsnsDivs, id];
+      return { ...prev, bsnsDivs: bsnsDivs.length ? bsnsDivs : [id] };
+    });
   };
   return (
     <form
@@ -47,7 +84,9 @@ export function FilterPanel({
         {BSNS_DIVS.map((d) => (
           <label key={d.id}>
             <input
+              id={`bsns-${d.id}`}
               type="checkbox"
+              value={d.id}
               checked={filters.bsnsDivs.includes(d.id)}
               onChange={() => toggleDiv(d.id)}
             />
@@ -199,6 +238,7 @@ export function FilterPanel({
 
       <label className="toggle">
         <input
+          id="bidClseExcpYn"
           type="checkbox"
           checked={filters.bidClseExcpYn}
           onChange={(e) => set("bidClseExcpYn", e.target.checked)}
@@ -207,6 +247,7 @@ export function FilterPanel({
       </label>
       <label className="toggle">
         <input
+          id="excludeCancel"
           type="checkbox"
           checked={filters.excludeCancel}
           onChange={(e) => set("excludeCancel", e.target.checked)}
@@ -222,7 +263,7 @@ export function FilterPanel({
           초기화
         </button>
         <button className="ghost" type="button" onClick={onOpenSave}>
-          조건 저장
+          환경설정
         </button>
       </div>
     </form>

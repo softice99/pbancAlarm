@@ -223,7 +223,7 @@ export async function notifyNewNotices(
     const stored = await readMail();
     const addresses = stored.addresses;
     if (!addresses.length) {
-      return empty("저장된 알림 메일 주소가 없습니다. 조건 저장에서 넣어 주세요.");
+      return empty("저장된 알림 메일 주소가 없습니다. 환경설정에서 넣어 주세요.");
     }
     if (!isMailConfigured()) {
       return empty("서버에 메일 설정이 없어 메일을 보내지 않았습니다.");
@@ -233,7 +233,7 @@ export async function notifyNewNotices(
     for (const key of extra?.mailed ?? []) seen.add(key);
     const fresh = items.filter((item) => !seen.has(item.key));
     if (!fresh.length) {
-      return empty("이미 알린 공고라 메일을 다시 보내지 않았습니다. 조건 저장에서 시험 메일로 수신을 확인할 수 있습니다.");
+      return empty("이미 알린 공고라 메일을 다시 보내지 않았습니다. 환경설정에서 시험 메일로 수신을 확인할 수 있습니다.");
     }
 
     try {

@@ -145,7 +145,7 @@ export function SaveDialog({
         return;
       }
       setOk(true);
-      setMessage("조건, 조회 주기, 메일 주소를 파일에 저장했습니다.");
+      setMessage("조회 조건, 조회 주기, 메일 주소를 저장했습니다.");
     } finally {
       setBusy(false);
     }
@@ -162,8 +162,8 @@ export function SaveDialog({
       >
         {step === "password" ? (
           <>
-            <h2 id="save-dialog-title">조건 저장</h2>
-            <p className="hint">관리자 비밀번호를 입력해야 저장 화면을 열 수 있습니다.</p>
+            <h2 id="save-dialog-title">환경설정</h2>
+            <p className="hint">관리자 비밀번호를 입력해야 환경설정을 열 수 있습니다. 저장하면 메인 화면의 조회 조건도 함께 남습니다.</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -194,7 +194,7 @@ export function SaveDialog({
           </>
         ) : (
           <>
-            <h2 id="save-dialog-title">조건 저장</h2>
+            <h2 id="save-dialog-title">환경설정</h2>
             <p className="hint">아래 조회 조건과 조회 주기, 알림 메일을 함께 저장합니다. 새로고침하거나 나중에 다시 열어도 이 조건이 남습니다.</p>
             {savedFilters ? (
               <ul className="condition-summary">

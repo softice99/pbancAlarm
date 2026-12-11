@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FilterPanel } from "@/components/FilterPanel";
+import { FilterPanel, readFiltersFromPanel } from "@/components/FilterPanel";
 import { NoticeList } from "@/components/NoticeList";
 import { SaveDialog } from "@/components/SaveDialog";
 import { delayToNextCron } from "@/lib/cron";
@@ -36,10 +36,21 @@ export function HomeClient({ initialFilters = null }: Props) {
   const filtersRef = useRef(filters);
   const dirty = useRef(false);
   const hadInitial = useRef(Boolean(initialFilters));
+  const saveOpenRef = useRef(false);
 
-  const rememberFilters = useCallback((next: Filters) => {
+  const commitFilters = useCallback((next: Filters) => {
+    if (saveOpenRef.current) return;
     filtersRef.current = next;
     setFilters(next);
+  }, []);
+
+  const updateFilters = useCallback((update: (prev: Filters) => Filters) => {
+    dirty.current = true;
+    setFilters((prev) => {
+      const next = update(prev);
+      filtersRef.current = next;
+      return next;
+    });
   }, []);
 
   const applyStatus = useCallback((json: {
@@ -57,17 +68,17 @@ export function HomeClient({ initialFilters = null }: Props) {
       setMailHint("서버에 SMTP가 없어 메일을 보내지 않습니다.");
       setMailOk(false);
     } else if (!saved) {
-      setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
+      setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 환경설정에서 넣어 주세요.");
       setMailOk(false);
     } else {
-      setMailHint("알림 메일이 저장되어 있습니다. 주소는 조건 저장에서 비밀번호를 입력하면 볼 수 있습니다.");
+      setMailHint("알림 메일이 저장되어 있습니다. 주소는 환경설정에서 비밀번호를 입력하면 볼 수 있습니다.");
       setMailOk(true);
     }
-    if (opts?.replaceFilters && json.filters && !dirty.current) {
+    if (opts?.replaceFilters && json.filters && !dirty.current && !saveOpenRef.current) {
       const range = todayRange();
-      rememberFilters({ ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end });
+      commitFilters({ ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end });
     }
-  }, [rememberFilters]);
+  }, [commitFilters]);
 
   useEffect(() => {
     seen.current = loadSeen();
@@ -93,13 +104,12 @@ export function HomeClient({ initialFilters = null }: Props) {
     };
   }, [applyStatus]);
 
-  useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  const runFetch = useCallback(async (next: Filters, rollToday: boolean, opts?: { notify?: boolean }) => {
-    const used = rollToday ? { ...next, ...todayRange() } : next;
-    if (rollToday) rememberFilters(used);
+  const runFetch = useCallback(async (_next: Filters, rollToday: boolean, opts?: { notify?: boolean }) => {
+    const base = filtersRef.current;
+    const used = rollToday ? { ...base, ...todayRange() } : base;
+    if (rollToday && !saveOpenRef.current && (used.bgn !== base.bgn || used.end !== base.end)) {
+      commitFilters(used);
+    }
     const days = rangeDays(used.bgn, used.end);
     if (days == null) {
       setError("조회 기간을 확인하세요.");
@@ -168,7 +178,7 @@ export function HomeClient({ initialFilters = null }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [rememberFilters]);
+  }, [commitFilters]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -226,18 +236,22 @@ export function HomeClient({ initialFilters = null }: Props) {
       <div className="layout">
         <FilterPanel
           filters={filters}
-          onChange={(next) => {
-            dirty.current = true;
-            rememberFilters(next);
-          }}
+          onChange={updateFilters}
           onSubmit={() => void runFetch(filtersRef.current, false)}
           onReset={() => {
             dirty.current = true;
             const next = defaultFilters();
-            rememberFilters(next);
+            commitFilters(next);
             void runFetch(next, false);
           }}
-          onOpenSave={() => setSaveOpen(true)}
+          onOpenSave={() => {
+            const snap = readFiltersFromPanel(filtersRef.current);
+            dirty.current = true;
+            filtersRef.current = snap;
+            setFilters(snap);
+            saveOpenRef.current = true;
+            setSaveOpen(true);
+          }}
           loading={loading}
         />
         <NoticeList
@@ -253,7 +267,10 @@ export function HomeClient({ initialFilters = null }: Props) {
       </div>
       <SaveDialog
         open={saveOpen}
-        onClose={() => setSaveOpen(false)}
+        onClose={() => {
+          saveOpenRef.current = false;
+          setSaveOpen(false);
+        }}
         saving={saving}
         savedFilters={filters}
         savedMail={savedMails}
@@ -300,8 +317,9 @@ export function HomeClient({ initialFilters = null }: Props) {
         }}
         onSave={async (password, mailAddresses, schedule) => {
           setSaving(true);
+          const panel = readFiltersFromPanel(filtersRef.current);
           const next = {
-            ...filtersRef.current,
+            ...panel,
             autoPoll: schedule.autoPoll,
             pollCron: schedule.pollCron,
           };
@@ -323,11 +341,13 @@ export function HomeClient({ initialFilters = null }: Props) {
               setMailHint("알림 메일 주소를 저장했습니다. 서버가 켜져 있는 동안 저장된 주기로 메일을 보냅니다.");
               setMailOk(true);
             } else {
-              setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
+              setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 환경설정에서 넣어 주세요.");
               setMailOk(false);
             }
             dirty.current = true;
-            rememberFilters(json.filters ? normalizeFilters(json.filters) : next);
+            const saved = json.filters ? normalizeFilters(json.filters) : next;
+            filtersRef.current = saved;
+            setFilters(saved);
             return {};
           } catch {
             return { error: "서버에 연결하지 못했습니다." };
