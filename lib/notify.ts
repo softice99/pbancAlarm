@@ -280,21 +280,26 @@ export async function runSavedAlarm(): Promise<string> {
   }
 }
 
-async function tickSavedAlarm() {
+export async function runScheduledBatch(): Promise<string> {
   const saved = await readSettings();
-  if (!saved?.filters.autoPoll) return;
-  if (!cronMatchesAt(saved.filters.pollCron)) return;
+  if (!saved?.filters.autoPoll) return "자동 조회가 꺼져 있습니다.";
+  if (!cronMatchesAt(saved.filters.pollCron)) return "이번 분은 저장된 주기가 아닙니다.";
   const slot = Math.floor(Date.now() / 60_000);
-  if (g.__pbancLastSlot === slot) return;
+  if (g.__pbancLastSlot === slot) return "이 분은 이미 실행했습니다.";
   if (!(await claimBatchSlot(slot))) {
     g.__pbancLastSlot = slot;
-    return;
+    return "이 분은 이미 실행했습니다.";
   }
   g.__pbancLastSlot = slot;
   const message = await runSavedAlarm();
   g.__pbancLastRunAt = new Date().toISOString();
   g.__pbancLastRunMessage = message;
   await writeBatchResult(message);
+  return message;
+}
+
+async function tickSavedAlarm() {
+  await runScheduledBatch();
 }
 
 export function startBatchLoop() {
