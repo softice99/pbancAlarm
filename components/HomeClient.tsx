@@ -104,6 +104,32 @@ export function HomeClient({ initialFilters = null }: Props) {
     };
   }, [applyStatus]);
 
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancel = false;
+    const pull = async () => {
+      if (cancel || document.visibilityState === "hidden") return;
+      try {
+        const res = await fetch("/api/settings", { cache: "no-store" });
+        if (!res.ok || cancel) return;
+        const json = (await res.json()) as { batch?: BatchStatus };
+        if (json.batch) setBatch(json.batch);
+      } catch {
+        /* 다음 주기에 다시 읽습니다. */
+      }
+    };
+    const timer = window.setInterval(() => void pull(), 10_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void pull();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [hydrated]);
+
   const runFetch = useCallback(async (_next: Filters, rollToday: boolean, opts?: { notify?: boolean }) => {
     const base = filtersRef.current;
     const used = rollToday ? { ...base, ...todayRange() } : base;
