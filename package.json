@@ -4,21 +4,24 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev --port 3000",
-    "build": "next build",
+    "build": "next build && node scripts/migrate.mjs",
     "start": "NODE_ENV=production node server.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "next": "^15.5.7",
     "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
     "react": "^19.2.1",
     "react-dom": "^19.2.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
     "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "typescript": "^5.9.3"

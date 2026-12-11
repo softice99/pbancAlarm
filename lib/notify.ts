@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { cronMatchesAt } from "./cron";
 import { formatDt, formatWon, todayRange } from "./format";
 import { readMail } from "./mail-store";
+import { claimBatchSlot, readState, stateTime, writeBatchResult } from "./persist";
 import { fetchNotices, filtersToQuery } from "./pps";
 import { readSeenKeys, writeSeenKeys } from "./seen-store";
 import { readSettings } from "./settings-store";
@@ -285,9 +286,15 @@ async function tickSavedAlarm() {
   if (!cronMatchesAt(saved.filters.pollCron)) return;
   const slot = Math.floor(Date.now() / 60_000);
   if (g.__pbancLastSlot === slot) return;
+  if (!(await claimBatchSlot(slot))) {
+    g.__pbancLastSlot = slot;
+    return;
+  }
   g.__pbancLastSlot = slot;
+  const message = await runSavedAlarm();
   g.__pbancLastRunAt = new Date().toISOString();
-  g.__pbancLastRunMessage = await runSavedAlarm();
+  g.__pbancLastRunMessage = message;
+  await writeBatchResult(message);
 }
 
 export function startBatchLoop() {
@@ -306,10 +313,12 @@ export function scheduleAlarm() {
   startBatchLoop();
 }
 
-export function batchStatus(enabled: boolean): BatchStatus {
+export async function batchStatus(enabled: boolean): Promise<BatchStatus> {
+  const row = await readState();
+  const storedAt = stateTime(row?.last_batch_at);
   return {
     enabled,
-    lastAt: g.__pbancLastRunAt ?? null,
-    message: g.__pbancLastRunMessage ?? "",
+    lastAt: storedAt || g.__pbancLastRunAt || null,
+    message: row?.last_batch_message || g.__pbancLastRunMessage || "",
   };
 }

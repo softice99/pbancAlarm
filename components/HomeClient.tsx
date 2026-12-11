@@ -186,7 +186,7 @@ export function HomeClient({ initialFilters = null, initialMail = [] }: Props) {
         <div>
           <p className="kicker">조달청 나라장터</p>
           <h1>입찰공고 조회</h1>
-          <p className="lede">저장한 조건으로 공고를 조회합니다. 화면을 꺼도 서버가 같은 주기로 조회해 메일을 보냅니다.</p>
+          <p className="lede">저장한 조건으로 공고를 조회합니다. 웹 서버가 켜져 있는 동안 저장된 주기로 조회해 메일을 보냅니다.</p>
         </div>
         <p className="status">
           {loading ? (
@@ -305,7 +305,7 @@ export function HomeClient({ initialFilters = null, initialMail = [] }: Props) {
             const storedMail = json.mailAddresses ?? parseMailAddresses(mailAddresses);
             setSavedMails(storedMail);
             if (storedMail.length) {
-              setMailHint("알림 메일 주소를 저장했습니다. 화면을 꺼도 서버가 주기로 조회해 메일을 보냅니다.");
+              setMailHint("알림 메일 주소를 저장했습니다. 서버가 켜져 있는 동안 저장된 주기로 메일을 보냅니다.");
               setMailOk(true);
             } else {
               setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");

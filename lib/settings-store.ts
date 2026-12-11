@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { normalizeFilters } from "./filters";
-import { readJsonFile, writeJsonFile } from "./json-file";
+import { readState, stateTime, writeFilters } from "./persist";
 import type { Filters } from "./types";
 
 export type StoredSettings = {
@@ -25,11 +25,11 @@ export function verifyAdminPassword(input: string): boolean {
 }
 
 export async function readSettings(): Promise<StoredSettings | null> {
-  const data = await readJsonFile<{ filters?: unknown; savedAt?: unknown }>("settings.json");
-  if (!data) return null;
+  const row = await readState();
+  if (!row?.filters || !row.saved_at) return null;
   return {
-    filters: normalizeFilters(data.filters),
-    savedAt: typeof data.savedAt === "string" ? data.savedAt : new Date().toISOString(),
+    filters: normalizeFilters(row.filters),
+    savedAt: stateTime(row.saved_at),
   };
 }
 
@@ -38,6 +38,6 @@ export async function writeSettings(filters: Filters): Promise<StoredSettings> {
     filters: normalizeFilters(filters),
     savedAt: new Date().toISOString(),
   };
-  await writeJsonFile("settings.json", payload);
+  await writeFilters(payload.filters, payload.savedAt);
   return payload;
 }

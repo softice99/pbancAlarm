@@ -1,5 +1,5 @@
 import { parseMailAddresses } from "./mail";
-import { readJsonFile, writeJsonFile } from "./json-file";
+import { readState, stateTime, writeAddresses } from "./persist";
 
 export type StoredMail = {
   addresses: string[];
@@ -7,11 +7,11 @@ export type StoredMail = {
 };
 
 export async function readMail(): Promise<StoredMail> {
-  const data = await readJsonFile<StoredMail>("mail.json");
-  if (!data) return { addresses: [], savedAt: "" };
+  const row = await readState();
+  if (!row) return { addresses: [], savedAt: "" };
   return {
-    addresses: parseMailAddresses(data.addresses),
-    savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
+    addresses: parseMailAddresses(row.mail_addresses),
+    savedAt: stateTime(row.mail_saved_at),
   };
 }
 
@@ -20,6 +20,6 @@ export async function writeMail(addresses: string[]): Promise<StoredMail> {
     addresses: parseMailAddresses(addresses),
     savedAt: new Date().toISOString(),
   };
-  await writeJsonFile("mail.json", payload);
+  await writeAddresses(payload.addresses, payload.savedAt);
   return payload;
 }

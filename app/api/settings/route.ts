@@ -26,7 +26,7 @@ export async function GET() {
       mailAddresses: mail.addresses,
       mailSaved: mail.addresses.length > 0,
       smtpReady: isMailConfigured(),
-      batch: batchStatus(Boolean(saved?.filters.autoPoll)),
+      batch: await batchStatus(Boolean(saved?.filters.autoPoll)),
     },
     { headers: { "cache-control": "private, no-store" } },
   );
