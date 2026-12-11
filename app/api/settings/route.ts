@@ -29,20 +29,6 @@ export async function GET(request: Request) {
     return Response.json({ ok: true }, { headers: { "cache-control": "private, no-store" } });
   }
 
-  if (!adminPasswordConfigured()) {
-    return Response.json(
-      { error: "관리자 비밀번호가 서버에 설정되어 있지 않습니다." },
-      { status: 503, headers: { "cache-control": "private, no-store" } },
-    );
-  }
-  const password = request.headers.get("x-pbanc-admin") ?? "";
-  if (!verifyAdminPassword(password)) {
-    return Response.json(
-      { error: "관리자 비밀번호가 올바르지 않습니다." },
-      { status: 401, headers: { "cache-control": "private, no-store" } },
-    );
-  }
-
   const saved = await readSettings();
   const mail = await readMail();
   scheduleAlarm();

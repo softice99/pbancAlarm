@@ -31,17 +31,9 @@ export function HomeClient({ initialFilters = null }: Props) {
   const [mailHint, setMailHint] = useState("");
   const [mailOk, setMailOk] = useState(false);
   const [batch, setBatch] = useState<BatchStatus | null>(null);
-  const [gate, setGate] = useState("");
-  const [queryPassword, setQueryPassword] = useState("");
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
-  const passwordRef = useRef("");
-
-  const rememberPassword = useCallback((password: string) => {
-    passwordRef.current = password;
-    setQueryPassword(password);
-  }, []);
 
   const applyUnlocked = useCallback((json: {
     filters?: Filters | null;
@@ -74,13 +66,29 @@ export function HomeClient({ initialFilters = null }: Props) {
 
   useEffect(() => {
     seen.current = loadSeen();
-    setFilters((prev) => {
-      const next = { ...prev, ...todayRange() };
-      filtersRef.current = next;
-      return next;
-    });
-    setHydrated(true);
-  }, []);
+    void (async () => {
+      try {
+        const res = await fetch("/api/settings", { cache: "no-store" });
+        const json = (await res.json()) as {
+          filters?: Filters | null;
+          mailSaved?: boolean;
+          smtpReady?: boolean;
+          batch?: BatchStatus;
+        };
+        if (res.ok) applyUnlocked(json);
+      } catch {
+        /* 저장이 없으면 오늘 기간만 맞춥니다. */
+      } finally {
+        setFilters((prev) => {
+          const next = { ...filtersRef.current, ...todayRange() };
+          if (prev === next) return prev;
+          filtersRef.current = next;
+          return next;
+        });
+        setHydrated(true);
+      }
+    })();
+  }, [applyUnlocked]);
 
   useEffect(() => {
     filtersRef.current = filters;
@@ -122,26 +130,13 @@ export function HomeClient({ initialFilters = null }: Props) {
     if (used.cntrctCnclsMthdNm) params.set("cntrctCnclsMthdNm", used.cntrctCnclsMthdNm);
     if (opts?.notify === false) params.set("mail", "0");
 
-    const password = passwordRef.current;
-    if (!password) {
-      setError("조회하려면 관리자 비밀번호를 입력하세요.");
-      return;
-    }
-
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`/api/notices?${params.toString()}`, {
         cache: "no-store",
-        headers: { "x-pbanc-admin": password },
       });
       const json = (await res.json()) as NoticesResponse & { error?: string };
-      if (res.status === 401 || res.status === 403) {
-        passwordRef.current = "";
-        setQueryPassword("");
-        setError(json.error || "관리자 비밀번호가 올바르지 않습니다.");
-        return;
-      }
       if (!res.ok) {
         setError(json.error || "조회에 실패했습니다.");
         return;
@@ -173,12 +168,12 @@ export function HomeClient({ initialFilters = null }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !queryPassword) return;
+    if (!hydrated) return;
     void runFetch(filtersRef.current, true);
-  }, [hydrated, queryPassword, runFetch]);
+  }, [hydrated, runFetch]);
 
   useEffect(() => {
-    if (!hydrated || !queryPassword || !filters.autoPoll) return;
+    if (!hydrated || !filters.autoPoll) return;
     let timeout = 0;
     const arm = () => {
       const wait = delayToNextCron(filtersRef.current.pollCron);
@@ -190,7 +185,7 @@ export function HomeClient({ initialFilters = null }: Props) {
     };
     arm();
     return () => window.clearTimeout(timeout);
-  }, [hydrated, queryPassword, filters.autoPoll, filters.pollCron, runFetch]);
+  }, [hydrated, filters.autoPoll, filters.pollCron, runFetch]);
 
   return (
     <main className="page">
@@ -215,57 +210,6 @@ export function HomeClient({ initialFilters = null }: Props) {
         </p>
       </header>
 
-      {queryPassword ? null : (
-        <form
-          className="gate"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!gate) {
-              setError("조회하려면 관리자 비밀번호를 입력하세요.");
-              return;
-            }
-            setError("");
-            void (async () => {
-              try {
-                const res = await fetch("/api/settings", {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ password: gate }),
-                });
-                const json = (await res.json()) as {
-                  error?: string;
-                  filters?: Filters | null;
-                  mailAddresses?: string[];
-                  mailSaved?: boolean;
-                  smtpReady?: boolean;
-                  batch?: BatchStatus;
-                };
-                if (!res.ok) {
-                  setError(json.error || "관리자 비밀번호가 올바르지 않습니다.");
-                  return;
-                }
-                applyUnlocked(json);
-                rememberPassword(gate);
-              } catch {
-                setError("서버에 연결하지 못했습니다.");
-              }
-            })();
-          }}
-        >
-          <p>공고 조회는 관리자 비밀번호가 있어야 합니다. 메일 주소도 조건 저장에서만 볼 수 있습니다.</p>
-          <label htmlFor="query-password">관리자 비밀번호</label>
-          <input
-            id="query-password"
-            type="password"
-            autoComplete="current-password"
-            value={gate}
-            onChange={(event) => setGate(event.target.value)}
-          />
-          <button className="primary" type="submit">
-            조회
-          </button>
-        </form>
-      )}
       {error ? <p className="banner err">{error}</p> : null}
       {mailHint ? <p className={mailOk ? "banner new" : "banner sample"}>{mailHint}</p> : null}
       {batch?.lastAt ? (
@@ -338,7 +282,6 @@ export function HomeClient({ initialFilters = null }: Props) {
             };
             if (!res.ok) return { error: json.error || "비밀번호가 올바르지 않습니다." };
             applyUnlocked(json);
-            rememberPassword(password);
             return {
               mailAddresses: json.mailAddresses ?? [],
               filters: json.filters ? normalizeFilters(json.filters) : null,
@@ -367,7 +310,6 @@ export function HomeClient({ initialFilters = null }: Props) {
               mailAddresses?: string[];
             };
             if (!res.ok) return { error: json.error || "저장에 실패했습니다." };
-            rememberPassword(password);
             const storedMail = json.mailAddresses ?? parseMailAddresses(mailAddresses);
             setSavedMails(storedMail);
             if (storedMail.length) {
