@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { normalizeFilters } from "@/lib/filters";
 import { parseMailAddresses } from "@/lib/mail";
 import { readMail, writeMail } from "@/lib/mail-store";
@@ -15,7 +16,33 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+function bootAuthorized(request: Request): boolean {
+  const expected = process.env.PBANC_BOOT ?? "";
+  const presented = request.headers.get("x-pbanc-boot") ?? "";
+  if (!expected || expected.length !== presented.length) return false;
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(presented));
+}
+
+export async function GET(request: Request) {
+  if (bootAuthorized(request)) {
+    scheduleAlarm();
+    return Response.json({ ok: true }, { headers: { "cache-control": "private, no-store" } });
+  }
+
+  if (!adminPasswordConfigured()) {
+    return Response.json(
+      { error: "관리자 비밀번호가 서버에 설정되어 있지 않습니다." },
+      { status: 503, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+  const password = request.headers.get("x-pbanc-admin") ?? "";
+  if (!verifyAdminPassword(password)) {
+    return Response.json(
+      { error: "관리자 비밀번호가 올바르지 않습니다." },
+      { status: 401, headers: { "cache-control": "private, no-store" } },
+    );
+  }
+
   const saved = await readSettings();
   const mail = await readMail();
   scheduleAlarm();
@@ -23,7 +50,6 @@ export async function GET() {
     {
       filters: saved?.filters ?? null,
       savedAt: saved?.savedAt ?? null,
-      mailAddresses: mail.addresses,
       mailSaved: mail.addresses.length > 0,
       smtpReady: isMailConfigured(),
       batch: await batchStatus(Boolean(saved?.filters.autoPoll)),
@@ -86,7 +112,10 @@ export async function POST(request: Request) {
         filters: saved?.filters ?? null,
         savedAt: saved?.savedAt ?? null,
         mailAddresses: mail.addresses,
+        mailSaved: mail.addresses.length > 0,
+        smtpReady: isMailConfigured(),
         smtp: smtpPreview(),
+        batch: await batchStatus(Boolean(saved?.filters.autoPoll)),
       },
       { headers: { "cache-control": "private, no-store" } },
     );

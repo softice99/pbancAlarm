@@ -16,11 +16,16 @@ export function readMailedCookie(request: Request): Set<string> {
   }
 }
 
+function cookieSuffix(): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `Path=/; HttpOnly; SameSite=Lax${secure}`;
+}
+
 export function mailedSetCookie(keys: Iterable<string>): string {
   const list = [...new Set(keys)].slice(-80);
-  return `${COOKIE}=${encodeURIComponent(list.join(","))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`;
+  return `${COOKIE}=${encodeURIComponent(list.join(","))}; ${cookieSuffix()}; Max-Age=2592000`;
 }
 
 export function mailedClearCookie(): string {
-  return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${COOKIE}=; ${cookieSuffix()}; Max-Age=0`;
 }
