@@ -3,7 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 import { ScheduleFields } from "@/components/ScheduleFields";
 import { cronToForm, defaultSchedule, formToCron, type ScheduleForm } from "@/lib/schedule";
-import type { Filters, SmtpPreview } from "@/lib/types";
+import { BSNS_DIVS, REGION_OPTIONS, type Filters, type SmtpPreview } from "@/lib/types";
+
+function conditionLines(filters: Filters): string[] {
+  const divs = filters.bsnsDivs
+    .map((id) => BSNS_DIVS.find((d) => d.id === id)?.label ?? id)
+    .join(", ");
+  const lines = [`업무구분 ${divs}`];
+  if (filters.bidNtceNm) lines.push(`공고명 ${filters.bidNtceNm}`);
+  lines.push(filters.inqryDiv === "2" ? "기간 기준 개찰일시" : "기간 기준 공고게시일시");
+  if (filters.ntceInsttNm) lines.push(`공고기관 ${filters.ntceInsttNm}`);
+  if (filters.dminsttNm) lines.push(`수요기관 ${filters.dminsttNm}`);
+  if (filters.presmptPrceBgn || filters.presmptPrceEnd) {
+    lines.push(`추정가격 ${filters.presmptPrceBgn || "0"}–${filters.presmptPrceEnd || ""}`);
+  }
+  if (filters.indstrytyCd || filters.indstrytyNm) {
+    lines.push(`업종 ${[filters.indstrytyCd, filters.indstrytyNm].filter(Boolean).join(" ")}`);
+  }
+  const region = REGION_OPTIONS.find((r) => r.code === filters.prtcptLmtRgnCd)?.label;
+  if (filters.prtcptLmtRgnCd && region) lines.push(`참가제한지역 ${region}`);
+  if (filters.bidMethdNm) lines.push(`입찰방법 ${filters.bidMethdNm}`);
+  if (filters.cntrctCnclsMthdNm) lines.push(`계약체결방법 ${filters.cntrctCnclsMthdNm}`);
+  if (filters.bidClseExcpYn) lines.push("입찰마감 공고 제외");
+  if (filters.excludeCancel) lines.push("취소 공고 제외");
+  return lines;
+}
 
 type Step = "password" | "form";
 
@@ -171,7 +195,14 @@ export function SaveDialog({
         ) : (
           <>
             <h2 id="save-dialog-title">조건 저장</h2>
-            <p className="hint">파일에 저장된 조회 주기와 알림 메일을 확인하고 고칠 수 있습니다. 저장하면 조회 조건과 함께 남습니다.</p>
+            <p className="hint">아래 조회 조건과 조회 주기, 알림 메일을 함께 저장합니다. 새로고침하거나 나중에 다시 열어도 이 조건이 남습니다.</p>
+            {savedFilters ? (
+              <ul className="condition-summary">
+                {conditionLines(savedFilters).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : null}
             <section className="smtp-preview">
               <h3>서버 메일 시크릿</h3>
               <p className="hint">앱에 연결된 값입니다. 비밀번호는 표시하지 않습니다. 바꾸려면 앱 시크릿에서 수정하세요.</p>

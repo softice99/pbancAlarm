@@ -258,6 +258,20 @@ input[type="datetime-local"] {
   color: var(--muted);
 }
 
+.condition-summary {
+  margin: 10px 0 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f7f8fb;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.condition-summary li + li {
+  margin-top: 4px;
+}
+
 .hint.ok {
   color: var(--ok);
 }

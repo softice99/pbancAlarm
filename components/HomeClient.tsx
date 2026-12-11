@@ -20,7 +20,7 @@ export function HomeClient({ initialFilters = null }: Props) {
     initialFilters ? { ...initialFilters, ...todayRange() } : defaultFilters(),
   );
   const [savedMails, setSavedMails] = useState<string[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState(() => Boolean(initialFilters));
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<NoticesResponse | null>(null);
   const [error, setError] = useState("");
@@ -34,15 +34,21 @@ export function HomeClient({ initialFilters = null }: Props) {
   const primed = useRef(false);
   const seen = useRef<Set<string>>(new Set());
   const filtersRef = useRef(filters);
+  const dirty = useRef(false);
+  const hadInitial = useRef(Boolean(initialFilters));
 
-  const applyUnlocked = useCallback((json: {
+  const rememberFilters = useCallback((next: Filters) => {
+    filtersRef.current = next;
+    setFilters(next);
+  }, []);
+
+  const applyStatus = useCallback((json: {
     filters?: Filters | null;
     mailAddresses?: string[];
     mailSaved?: boolean;
     smtpReady?: boolean;
     batch?: BatchStatus;
-  }) => {
-    const range = todayRange();
+  }, opts?: { replaceFilters?: boolean }) => {
     if (json.batch) setBatch(json.batch);
     const mails = json.mailAddresses ?? [];
     if (mails.length) setSavedMails(mails);
@@ -57,15 +63,15 @@ export function HomeClient({ initialFilters = null }: Props) {
       setMailHint("알림 메일이 저장되어 있습니다. 주소는 조건 저장에서 비밀번호를 입력하면 볼 수 있습니다.");
       setMailOk(true);
     }
-    if (json.filters) {
-      const next = { ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end };
-      setFilters(next);
-      filtersRef.current = next;
+    if (opts?.replaceFilters && json.filters && !dirty.current) {
+      const range = todayRange();
+      rememberFilters({ ...normalizeFilters(json.filters), bgn: range.bgn, end: range.end });
     }
-  }, []);
+  }, [rememberFilters]);
 
   useEffect(() => {
     seen.current = loadSeen();
+    let cancel = false;
     void (async () => {
       try {
         const res = await fetch("/api/settings", { cache: "no-store" });
@@ -75,20 +81,17 @@ export function HomeClient({ initialFilters = null }: Props) {
           smtpReady?: boolean;
           batch?: BatchStatus;
         };
-        if (res.ok) applyUnlocked(json);
+        if (!cancel && res.ok) applyStatus(json, { replaceFilters: !hadInitial.current });
       } catch {
-        /* 저장이 없으면 오늘 기간만 맞춥니다. */
+        /* 저장이 없으면 화면에 있는 조건 그대로 조회합니다. */
       } finally {
-        setFilters((prev) => {
-          const next = { ...filtersRef.current, ...todayRange() };
-          if (prev === next) return prev;
-          filtersRef.current = next;
-          return next;
-        });
-        setHydrated(true);
+        if (!cancel) setHydrated(true);
       }
     })();
-  }, [applyUnlocked]);
+    return () => {
+      cancel = true;
+    };
+  }, [applyStatus]);
 
   useEffect(() => {
     filtersRef.current = filters;
@@ -96,7 +99,7 @@ export function HomeClient({ initialFilters = null }: Props) {
 
   const runFetch = useCallback(async (next: Filters, rollToday: boolean, opts?: { notify?: boolean }) => {
     const used = rollToday ? { ...next, ...todayRange() } : next;
-    if (rollToday) setFilters(used);
+    if (rollToday) rememberFilters(used);
     const days = rangeDays(used.bgn, used.end);
     if (days == null) {
       setError("조회 기간을 확인하세요.");
@@ -165,7 +168,7 @@ export function HomeClient({ initialFilters = null }: Props) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [rememberFilters]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -223,11 +226,15 @@ export function HomeClient({ initialFilters = null }: Props) {
       <div className="layout">
         <FilterPanel
           filters={filters}
-          onChange={setFilters}
-          onSubmit={() => void runFetch(filters, false)}
+          onChange={(next) => {
+            dirty.current = true;
+            rememberFilters(next);
+          }}
+          onSubmit={() => void runFetch(filtersRef.current, false)}
           onReset={() => {
+            dirty.current = true;
             const next = defaultFilters();
-            setFilters(next);
+            rememberFilters(next);
             void runFetch(next, false);
           }}
           onOpenSave={() => setSaveOpen(true)}
@@ -281,7 +288,7 @@ export function HomeClient({ initialFilters = null }: Props) {
               batch?: BatchStatus;
             };
             if (!res.ok) return { error: json.error || "비밀번호가 올바르지 않습니다." };
-            applyUnlocked(json);
+            applyStatus(json);
             return {
               mailAddresses: json.mailAddresses ?? [],
               filters: json.filters ? normalizeFilters(json.filters) : null,
@@ -294,7 +301,7 @@ export function HomeClient({ initialFilters = null }: Props) {
         onSave={async (password, mailAddresses, schedule) => {
           setSaving(true);
           const next = {
-            ...filters,
+            ...filtersRef.current,
             autoPoll: schedule.autoPoll,
             pollCron: schedule.pollCron,
           };
@@ -319,14 +326,8 @@ export function HomeClient({ initialFilters = null }: Props) {
               setMailHint("알림 메일 주소가 저장되어 있지 않습니다. 조건 저장에서 넣어 주세요.");
               setMailOk(false);
             }
-            if (json.filters) {
-              const saved = normalizeFilters(json.filters);
-              setFilters(saved);
-              filtersRef.current = saved;
-            } else {
-              setFilters(next);
-              filtersRef.current = next;
-            }
+            dirty.current = true;
+            rememberFilters(json.filters ? normalizeFilters(json.filters) : next);
             return {};
           } catch {
             return { error: "서버에 연결하지 못했습니다." };
