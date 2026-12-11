@@ -33,7 +33,7 @@ const LIMITS = [
   { min: 0, max: 7, names: DOW },
 ];
 
-export const DEFAULT_CRON = "*/5 * * * *";
+export const DEFAULT_CRON = "0 * * * *";
 
 type CronField = { values: Set<number>; any: boolean };
 

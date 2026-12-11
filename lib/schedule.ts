@@ -30,7 +30,7 @@ const DOW_KO = ["일", "월", "화", "수", "목", "금", "토"];
 export function defaultSchedule(autoPoll = true): ScheduleForm {
   return {
     autoPoll,
-    minute: { kind: "step", step: 5, values: [] },
+    minute: { kind: "list", step: 1, values: [0] },
     hour: { kind: "every", step: 1, values: [] },
     day: { kind: "every", step: 1, values: [] },
     month: { kind: "every", step: 1, values: [] },

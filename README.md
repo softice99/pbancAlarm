@@ -33,7 +33,7 @@ npm run dev
 2. Storage에서 Postgres(Neon)를 연결합니다. `DATABASE_URL` 또는 `POSTGRES_URL`이 생깁니다. 이 값이 없으면 저장한 조건이 요청마다 사라집니다.
 3. Environment Variables에 기존 시크릿과 같은 이름으로 `DATA_GO_KR_SERVICE_KEY`, `ADMIN_PASSWORD`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`을 넣습니다. 값은 [Apps > App Secrets](https://cursor.com/dashboard/apps/security/secrets)에서 복사하고, 채팅에는 붙여 넣지 않습니다. 긴 임의의 `CRON_SECRET`도 만듭니다.
 4. Deploy합니다. 주소는 로그인 없이 열립니다. 처음 한 번은 관리자 비밀번호로 조건과 메일 주소를 다시 저장합니다. Grok 앱의 저장소와는 데이터가 따로입니다.
-5. Vercel 함수는 요청이 끝나면 꺼지므로, 화면 안의 15초 타이머는 돌지 않습니다. 무료(Hobby) 크론은 하루에 한 번, 또는 15분 간격보다 짧게 둘 수 없습니다. 5분 주기 메일은 [cron-job.org](https://cron-job.org) 같은 외부 호출로 `GET /api/cron`에 `Authorization: Bearer <CRON_SECRET>`를 한국시간 `*/5`로 보내면 됩니다. 비밀은 주소에 넣지 않습니다. Pro 플랜이면 Vercel 크론을 1분마다 같은 주소로 걸 수 있습니다.
+5. Vercel 함수는 요청이 끝나면 꺼지므로, 화면 안의 15초 타이머는 돌지 않습니다. 무료(Hobby) 크론은 하루에 한 번, 또는 15분 간격보다 짧게 둘 수 없습니다. 기본 주기는 한국시간 매시 0분입니다. [cron-job.org](https://cron-job.org) 같은 외부 호출로 `GET /api/cron`에 `Authorization: Bearer <CRON_SECRET>`를 그 시각에 보내면 됩니다. 비밀은 주소에 넣지 않습니다. Pro 플랜이면 Vercel 크론을 1분마다 같은 주소로 걸 수 있습니다.
 
 GitHub Actions 등으로 프로세스가 계속 떠 있는 Node 호스트에 올려도 됩니다. 빌드는 `npm run build`, 실행은 `npm run start`이며, 그 경우는 외부 크론 없이 프로세스 안의 배치가 돕니다.
 
